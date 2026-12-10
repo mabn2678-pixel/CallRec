@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CallRec</string>
+    <string name="app_subtitle">تسجيل المكالمات الشخصي • محلي بالكامل</string>
+    <string name="privacy_badge_local">محلي 100% • بدون شيزوكو أو تتبع</string>
+    <string name="device_target_badge">Samsung Galaxy S20 FE • Android 13 (API 33)</string>
+
+    <!-- التنقل العام -->
+    <string name="cd_navigate_back">رجوع</string>
+    <string name="nav_permissions_title">الصلاحيات والبطارية</string>
+    <string name="nav_diagnostics_title">التشخيص والسجلات</string>
+    <string name="action_open_permissions">الصلاحيات</string>
+
+    <!-- شاشة الصلاحيات -->
+    <string name="permissions_summary_ready">جميع الصلاحيات الأساسية ممنوحة وجاهزة للعمل</string>
+    <string name="permissions_summary_missing">توجد صلاحيات ناقصة مطلوبة لعمل التسجيل بدقة</string>
+    <string name="permissions_count_format">%1$d من %2$d ممنوحة</string>
+    <string name="permissions_action_request_all">طلب كل الناقص</string>
+    <string name="permissions_action_battery">استثناء من توفير البطارية</string>
+    <string name="permissions_action_open_settings">فتح إعدادات التطبيق</string>
+    <string name="permissions_action_grant">منح</string>
+    <string name="permissions_status_granted">ممنوحة</string>
+    <string name="permissions_status_missing">ناقصة</string>
+    <string name="permissions_status_not_required">غير مطلوبة لهذا الإصدار</string>
+    <string name="permissions_battery_title">استثناء تحسين البطارية</string>
+    <string name="permissions_battery_desc">يمنع النظام من إيقاف خدمة تسجيل المكالمات أثناء عملها في الخلفية.</string>
+    <string name="permissions_battery_exempt">مستثنى وجاهز</string>
+    <string name="permissions_battery_restricted">مقيّد بالتوفير</string>
+    <string name="permissions_all_already_granted">جميع الصلاحيات المطلوبة ممنوحة بالفعل</string>
+    <string name="permissions_snackbar_granted">تم منح صلاحية: %1$s</string>
+    <string name="permissions_snackbar_denied">تم رفض صلاحية: %1$s — يمكنك تفعيلها من إعدادات التطبيق</string>
+    <string name="permissions_snackbar_batch_result">تم تحديث الصلاحيات (%1$d ممنوحة، %2$d مرفوضة)</string>
+
+    <!-- شاشة التشخيص والسجلات -->
+    <string name="section_system_readiness">جاهزية البنية الأساسية</string>
+    <string name="section_exit_reasons">آخر أسباب إغلاق العملية (API 30+)</string>
+    <string name="section_live_logs">سجل الأحداث المباشر (app.log)</string>
+
+    <string name="metric_log_size_title">حجم السجل النشط</string>
+    <string name="metric_log_limit_subtitle">تدوير تلقائي عند 1 ميجابايت</string>
+    <string name="metric_log_entries_title">عدد الأسطر المسجلة</string>
+    <string name="metric_backup_active">نسخة app.log.1 موجودة</string>
+    <string name="metric_backup_none">لا توجد نسخة مدوّرة بعد</string>
+
+    <string name="filter_all">الكل</string>
+    <string name="filter_info">معلومات</string>
+    <string name="filter_warn">تحذيرات</string>
+    <string name="filter_error">أخطاء</string>
+
+    <string name="action_refresh">تحديث</string>
+    <string name="action_copy_logs">نسخ السجل</string>
+    <string name="action_clear_logs">مسح السجل</string>
+    <string name="action_test_info">اختبار معلومة</string>
+    <string name="action_test_warn">اختبار تحذير</string>
+    <string name="action_test_error">اختبار خطأ</string>
+
+    <string name="dialog_clear_title">تأكيد مسح السجل</string>
+    <string name="dialog_clear_body">سيتم حذف محتويات app.log و app.log.1 نهائياً من التخزين الداخلي للتطبيق. هل تريد المتابعة؟</string>
+    <string name="dialog_confirm_clear">مسح نهائي</string>
+    <string name="dialog_cancel">إلغاء</string>
+
+    <string name="empty_exit_reasons">لم يسجل النظام أي عمليات إغلاق سابقة لهذا التطبيق حتى الآن.</string>
+    <string name="empty_logs_title">ملف السجل فارغ حالياً</string>
+    <string name="empty_logs_subtitle">اضغط على أحد أزرار الاختبار بالأعلى لتسجيل حدث فوري والتأكد من عمل AppLogger.</string>
+
+    <string name="snackbar_logs_copied">تم نسخ السجل بالكامل إلى الحافظة</string>
+    <string name="snackbar_logs_cleared">تم مسح ملفات السجل بنجاح</string>
+    <string name="snackbar_logs_refreshed">تم تحديث السجلات</string>
+    <string name="snackbar_test_logged">تم تسجيل حدث اختباري جديد في app.log</string>
+
+    <string name="module_logger_title">AppLogger &amp; CrashLogger</string>
+    <string name="module_logger_status">نشط ومُثبّت</string>
+    <string name="module_binder_title">AIDL / Shell Binder</string>
+    <string name="module_binder_status">مُفعّل وجاهز</string>
+    <string name="module_adb_title">Wireless ADB المحلي</string>
+    <string name="module_adb_status">libadb 3.1.1 جاهز</string>
+    <string name="module_storage_title">Room + Media3 + Biometric</string>
+    <string name="module_storage_status">الاعتماديات جاهزة</string>
+
+    <string name="cd_refresh_logs">تحديث سجل الأحداث</string>
+    <string name="cd_copy_logs">نسخ محتوى السجل</string>
+    <string name="cd_clear_logs">مسح سجل الأحداث</string>
+    <string name="cd_shield_logo">شعار الخصوصية لتطبيق CallRec</string>
+
+    <!-- اختبار التسجيل الذاتي المؤقت -->
+    <string name="section_self_test">اختبار تسجيل الصوتين (10 ثوانٍ)</string>
+    <string name="action_run_self_test">اختبار تسجيل 10 ثوانٍ</string>
+    <string name="action_self_test_running">جاري التسجيل (10 ثوانٍ)...</string>
+    <string name="action_reconnect_now">اتصل دلوقتي</string>
+    <string name="action_show_pairing_notif">إشعار كود الاقتران</string>
+    <string name="shell_status_connected">خدمة الشيل متصلة وجاهزة (تقدر تقفل الواي فاي)</string>
+    <string name="shell_status_disconnected">خدمة الشيل غير متصلة حالياً</string>
+</resources>

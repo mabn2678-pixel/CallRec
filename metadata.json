@@ -1,0 +1,6 @@
+{
+  "name": "CallRec",
+  "description": "تطبيق تسجيل مكالمات شخصي ومحلي بالكامل لجهاز Samsung Galaxy S20 FE (Android 13) بواجهة عربية (RTL) ومنظومة سجلات وأعطال تشخيصية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
