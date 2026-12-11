@@ -21,15 +21,9 @@ val CairoFont = FontFamily(
 )
 
 /**
- * Bundled Plus Jakarta Sans font family for English UI (`res/font/plus_jakarta_sans.ttf`).
+ * Clean system sans-serif font family for English UI.
  */
-val PlusJakartaSansFont = FontFamily(
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Light),
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Normal),
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Medium),
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.SemiBold),
-    Font(resId = R.font.plus_jakarta_sans, weight = FontWeight.Bold)
-)
+val PlusJakartaSansFont: FontFamily = FontFamily.SansSerif
 
 fun buildCallRecTypography(fontFamily: FontFamily): Typography = Typography(
     displayLarge = TextStyle(
