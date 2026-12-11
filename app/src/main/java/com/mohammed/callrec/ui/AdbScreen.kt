@@ -46,6 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,9 @@ import com.mohammed.callrec.adb.PairingNotifier
 import com.mohammed.callrec.settings.AppSettings
 import com.mohammed.callrec.status.StatusRepository
 import com.mohammed.callrec.ui.theme.CallRecTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,6 +82,7 @@ fun AdbScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -88,10 +92,20 @@ fun AdbScreen(
     val lastError by AdbController.lastError.collectAsStateWithLifecycle()
     val recentAttempts by AdbController.recentAttempts.collectAsStateWithLifecycle()
 
-    var manualPortInput by rememberSaveable {
-        mutableStateOf(
-            AppSettings.adbManualPort.takeIf { it > 0 }?.toString().orEmpty()
-        )
+    var manualPortInput by rememberSaveable { mutableStateOf("") }
+    var manualPortLoaded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!manualPortLoaded) {
+            val savedPort = withContext(Dispatchers.IO) {
+                AppSettings.init(appContext)
+                AppSettings.adbManualPort
+            }
+            if (savedPort in 1..65535 && manualPortInput.isEmpty()) {
+                manualPortInput = savedPort.toString()
+            }
+            manualPortLoaded = true
+        }
     }
 
     val (statusTitle, statusDesc, statusBg, statusFg, statusAccent, statusIcon) = when {
@@ -230,8 +244,10 @@ fun AdbScreen(
                             ) {
                                 Button(
                                     onClick = {
-                                        PairingNotifier.show(context)
                                         coroutineScope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                PairingNotifier.show(appContext)
+                                            }
                                             snackbarHostState.showSnackbar(
                                                 "تم إرسال إشعار الاقتران — اسحب شريط الإشعارات وأدخل كود الـ 6 أرقام"
                                             )
@@ -253,7 +269,7 @@ fun AdbScreen(
 
                                 FilledTonalButton(
                                     onClick = {
-                                        AdbController.requestReconnect(context)
+                                        AdbController.requestReconnect(appContext)
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar("بدأ الاتصال المحلي وتشغيل خدمة الشيل...")
                                         }
@@ -274,9 +290,11 @@ fun AdbScreen(
 
                                 OutlinedButton(
                                     onClick = {
-                                        val report = AdbController.diagnostics(context)
-                                        clipboardManager.setText(AnnotatedString(report))
                                         coroutineScope.launch {
+                                            val report = withContext(Dispatchers.IO) {
+                                                AdbController.diagnostics(appContext)
+                                            }
+                                            clipboardManager.setText(AnnotatedString(report))
                                             snackbarHostState.showSnackbar("تم نسخ تقرير التشخيص (بدون مفاتيح أو أكواد)")
                                         }
                                     },
@@ -388,7 +406,7 @@ fun AdbScreen(
                                                 snackbarHostState.showSnackbar("أدخل رقم منفذ صحيح بين 1 و 65535")
                                             }
                                         } else {
-                                            AdbController.setManualPortAndReconnect(context, parsed)
+                                            AdbController.useManualPort(appContext, parsed)
                                             coroutineScope.launch {
                                                 snackbarHostState.showSnackbar("تم تطبيق المنفذ $parsed وجاري الاتصال...")
                                             }
@@ -406,7 +424,7 @@ fun AdbScreen(
                                 OutlinedButton(
                                     onClick = {
                                         manualPortInput = ""
-                                        AppSettings.adbManualPort = 0
+                                        AdbController.clearManualPort(appContext)
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar("تم مسح المنفذ اليدوي")
                                         }
@@ -437,7 +455,7 @@ fun AdbScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         FilledTonalButton(
-                            onClick = { StatusRepository.refresh(context) },
+                            onClick = { StatusRepository.refresh(appContext) },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("adb_refresh_status_button"),

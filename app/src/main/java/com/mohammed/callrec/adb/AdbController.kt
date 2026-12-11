@@ -7,23 +7,30 @@ import com.mohammed.callrec.BuildConfig
 import com.mohammed.callrec.log.AppLogger
 import com.mohammed.callrec.settings.AppSettings
 import com.mohammed.callrec.shell.ShellBinderBridge
+import io.github.muntashirakon.adb.AdbStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 enum class AdbLinkState {
     IDLE,
@@ -44,15 +51,29 @@ data class ExecResult(
 )
 
 /**
- * Orchestrates local Wireless ADB pairing, device verification, detached shell daemon startup,
- * immediate ADB/NSD teardown once Binder connects, and anti-spam retry capping.
+ * Orchestrates local Wireless ADB pairing, strict-timeout discovery/TLS handshake/device check,
+ * immediate-exit detached UID-2000 shell daemon launch, automatic manager reset on timeouts,
+ * full `/data/local/tmp/callrec_shell.log` capture if Binder doesn't arrive within 6s,
+ * and live step-by-step reporting in [recentAttempts].
+ *
+ * All UI entry points ([requestReconnect], [useManualPort], [clearManualPort], [pair]) are
+ * strictly non-blocking and never acquire locks or perform I/O on the Main Thread.
  */
 object AdbController {
 
     private const val TAG = "AdbController"
     private const val TARGET_PACKAGE = "com.mohammed.callrec"
     private const val SHELL_LOG_PATH = "/data/local/tmp/callrec_shell.log"
-    private const val SHELL_READY_TIMEOUT_MS: Long = 9_000L
+
+    // مهل زمنية صارمة لكل خطوة لمنع أي تعليق أو تجميد
+    private const val MDNS_DISCOVERY_TIMEOUT_MS: Long = 3_000L
+    private const val TCP_PROBE_TIMEOUT_MS: Int = 2_000
+    private const val TLS_HANDSHAKE_TIMEOUT_MS: Long = 5_000L
+    private const val EXEC_TIMEOUT_MS: Long = 4_000L
+    private const val DEVICE_VERIFY_TIMEOUT_MS: Long = 4_000L
+    private const val SPAWN_READ_TIMEOUT_MS: Long = 2_000L
+    private const val SHELL_READY_TIMEOUT_MS: Long = 6_000L
+    private const val SHELL_LOG_READ_TIMEOUT_MS: Long = 3_000L
     private const val PAIRING_ENDPOINT_WAIT_MS: Long = 5_000L
     private const val PAIRING_POLL_INTERVAL_MS: Long = 200L
 
@@ -60,8 +81,14 @@ object AdbController {
     const val CONNECTED_MESSAGE: String = "خدمة الشيل شغالة وجاهزة — تقدر تقفل الواي فاي"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val connectMutex = Mutex()
+    private val blockingIoExecutor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "callrec-adb-io").apply { isDaemon = true }
+    }
     private val bridgeListenerAttached = AtomicBoolean(false)
+    private val connectionRunning = AtomicBoolean(false)
+
+    @Volatile
+    private var activeConnectJob: Job? = null
 
     @Volatile
     private var nsdDiscovery: AdbNsdDiscovery? = null
@@ -89,7 +116,7 @@ object AdbController {
         synchronized(attemptsLock) {
             val stamp = attemptTimeFormat.format(Date())
             val entry = "[$stamp] $clean"
-            _recentAttempts.value = (listOf(entry) + _recentAttempts.value).take(25)
+            _recentAttempts.value = (listOf(entry) + _recentAttempts.value).take(40)
         }
     }
 
@@ -108,9 +135,11 @@ object AdbController {
                 _lastError.value = ""
                 _state.value = AdbLinkState.CONNECTED
                 _statusMessage.value = CONNECTED_MESSAGE
-                recordAttempt("تم ربط خدمة الشيل بنجاح — فصل ADB تلقائياً")
+                recordAttempt("وصل Shell Binder بنجاح — فصل ADB وإيقاف mDNS")
                 AdbNotifier.cancelDown(appContext)
-                disconnectAdbOnly(appContext)
+                scope.launch(Dispatchers.IO) {
+                    disconnectAdbOnly(appContext)
+                }
                 AdbLinkService.stop(appContext)
             } else {
                 _state.value = AdbLinkState.FAILED
@@ -135,12 +164,17 @@ object AdbController {
 
     /**
      * Executes a shell command over the active local ADB connection with a dynamic per-call
-     * end marker (`$command; __ec=$?; echo "${marker}:${__ec}"`).
+     * end marker (`$command; __ec=$?; echo "${marker}:${__ec}"`) and a strict wall-clock timeout
+     * (default 4 seconds).
      *
-     * Catches [IOException] inside the read loop without discarding text already read, and accepts
-     * the result ONLY if the full marker arrived on the last non-blank line with exit code 0.
+     * Never blocks indefinitely: on timeout, closes the active [AdbStream] immediately, resets
+     * [CallRecAdbManager] so the next attempt uses a fresh socket, and returns a timeout error.
      */
-    fun exec(context: Context, command: String): ExecResult {
+    fun exec(
+        context: Context,
+        command: String,
+        timeoutMs: Long = EXEC_TIMEOUT_MS
+    ): ExecResult {
         val marker = "__CALLREC_END_${UUID.randomUUID().toString().replace("-", "").take(12)}__"
         val wrapped = "$command; __ec=\$?; echo \"${marker}:\${__ec}\""
 
@@ -150,71 +184,160 @@ object AdbController {
             return ExecResult(ok = false, exitCode = -1, output = "", error = msg)
         }
 
-        val stream = runCatching { manager.openStream("shell:$wrapped") }.getOrElse { error ->
-            val msg = "فشل فتح قناة shell عبر ADB: ${error.message ?: error.javaClass.simpleName}"
+        val streamRef = AtomicReference<AdbStream?>(null)
+        val collected = StringBuffer()
+
+        val future = blockingIoExecutor.submit(Callable<ExecResult> {
+            val stream = runCatching { manager.openStream("shell:$wrapped") }.getOrElse { error ->
+                val msg = "فشل فتح قناة shell عبر ADB: ${error.message ?: error.javaClass.simpleName}"
+                AppLogger.w(TAG, msg)
+                return@Callable ExecResult(ok = false, exitCode = -1, output = "", error = msg)
+            }
+            streamRef.set(stream)
+
+            var streamIoError: String? = null
+            val expectedPrefix = "$marker:"
+
+            try {
+                val input = stream.openInputStream()
+                val buffer = ByteArray(4096)
+                while (!Thread.currentThread().isInterrupted) {
+                    val readCount = try {
+                        input.read(buffer)
+                    } catch (ioe: IOException) {
+                        // نمسك IOException داخل حلقة القراءة دون رمي النص المقروء بالفعل
+                        streamIoError = ioe.message ?: ioe.javaClass.simpleName
+                        break
+                    }
+                    if (readCount < 0) break
+                    if (readCount > 0) {
+                        val chunk = String(buffer, 0, readCount, StandardCharsets.UTF_8)
+                        collected.append(chunk)
+                        // إنهاء القراءة فوراً عند وصول سطر العلامة الكامل دون انتظار EOF إن تأخر
+                        val current = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
+                        val markerIdx = current.indexOf(expectedPrefix)
+                        if (markerIdx >= 0 && current.indexOf('\n', markerIdx) >= 0) {
+                            break
+                        }
+                    }
+                }
+            } finally {
+                runCatching { streamRef.getAndSet(null)?.close() }
+            }
+
+            val rawText = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
+            val nonBlankLines = rawText.lines().dropLastWhile { it.isBlank() }
+            val lastLine = nonBlankLines.lastOrNull()?.trim().orEmpty()
+
+            if (!lastLine.startsWith(expectedPrefix)) {
+                val err = buildString {
+                    append("لم تصل علامة نهاية الأمر كاملة من ADB")
+                    if (!streamIoError.isNullOrBlank()) {
+                        append(" (IOException: $streamIoError)")
+                    }
+                }
+                return@Callable ExecResult(ok = false, exitCode = -1, output = rawText.trim(), error = err)
+            }
+
+            val exitCode = lastLine.removePrefix(expectedPrefix).trim().toIntOrNull() ?: -1
+            val cleanOutput = nonBlankLines.dropLast(1).joinToString("\n").trim()
+
+            if (exitCode == 0) {
+                ExecResult(ok = true, exitCode = 0, output = cleanOutput)
+            } else {
+                ExecResult(
+                    ok = false,
+                    exitCode = exitCode,
+                    output = cleanOutput,
+                    error = "فشل الأمر برمز خروج $exitCode"
+                )
+            }
+        })
+
+        return try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            runCatching { streamRef.getAndSet(null)?.close() }
+            future.cancel(true)
+            // فصل وإعادة إنشاء مدير ADB عند انتهاء المهلة حتى لا يعلق الاتصال للأبد
+            CallRecAdbManager.reset()
+            val partial = collected.toString().trim()
+            val msg = "انتهت مهلة تنفيذ أمر ADB (${timeoutMs / 1000} ثوانٍ) — تم إعادة تهيئة اتصال ADB"
             AppLogger.w(TAG, msg)
-            return ExecResult(ok = false, exitCode = -1, output = "", error = msg)
+            ExecResult(ok = false, exitCode = -1, output = partial, error = msg)
+        } catch (error: Throwable) {
+            runCatching { streamRef.getAndSet(null)?.close() }
+            future.cancel(true)
+            val root = error.cause ?: error
+            val msg = "خطأ أثناء تنفيذ أمر ADB: ${root.message ?: root.javaClass.simpleName}"
+            AppLogger.w(TAG, msg)
+            ExecResult(ok = false, exitCode = -1, output = collected.toString().trim(), error = msg)
         }
+    }
 
-        val collected = StringBuilder()
-        var streamIoError: String? = null
+    /**
+     * Spawns `ShellRecorderMain` via an immediate-exit `sh -c '... & echo SPAWNED'` command,
+     * reads the stream inside a thread capped strictly at [SPAWN_READ_TIMEOUT_MS] (2s), and
+     * ALWAYS closes the [AdbStream] immediately once `SPAWNED` arrives or the 2s cap expires.
+     */
+    private fun spawnShellDetached(context: Context, apkPath: String): String {
+        val manager = CallRecAdbManager.getInstance(context)
+        val safeApk = apkPath.replace("'", "").replace("\"", "")
+        val spawnCommand =
+            "sh -c 'CLASSPATH=\"$safeApk\" nohup setsid app_process /system/bin --nice-name=callrec_shell " +
+                "com.mohammed.callrec.shell.ShellRecorderMain </dev/null >$SHELL_LOG_PATH 2>&1 & echo SPAWNED'"
 
-        try {
-            val input = stream.openInputStream()
-            val buffer = ByteArray(4096)
-            while (true) {
-                val readCount = try {
-                    input.read(buffer)
-                } catch (ioe: IOException) {
-                    // نمسك IOException داخل حلقة القراءة دون رمي النص المقروء بالفعل
-                    streamIoError = ioe.message ?: ioe.javaClass.simpleName
-                    break
+        val streamRef = AtomicReference<AdbStream?>(null)
+        val collected = StringBuffer()
+
+        val future = blockingIoExecutor.submit(Callable<String> {
+            val stream = manager.openStream("shell:$spawnCommand")
+            streamRef.set(stream)
+            try {
+                val input = stream.openInputStream()
+                val buffer = ByteArray(1024)
+                while (!Thread.currentThread().isInterrupted) {
+                    val readCount = try {
+                        input.read(buffer)
+                    } catch (_: IOException) {
+                        break
+                    }
+                    if (readCount < 0) break
+                    if (readCount > 0) {
+                        collected.append(String(buffer, 0, readCount, StandardCharsets.UTF_8))
+                        if (collected.indexOf("SPAWNED") >= 0) {
+                            break
+                        }
+                    }
                 }
-                if (readCount < 0) break
-                if (readCount > 0) {
-                    collected.append(String(buffer, 0, readCount, StandardCharsets.UTF_8))
-                }
+            } finally {
+                runCatching { streamRef.getAndSet(null)?.close() }
             }
-        } finally {
-            runCatching { stream.close() }
-        }
+            collected.toString().trim()
+        })
 
-        val rawText = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
-        val nonBlankLines = rawText.lines().dropLastWhile { it.isBlank() }
-        val lastLine = nonBlankLines.lastOrNull()?.trim().orEmpty()
-        val expectedPrefix = "$marker:"
-
-        if (!lastLine.startsWith(expectedPrefix)) {
-            val err = buildString {
-                append("لم تصل علامة نهاية الأمر كاملة من ADB")
-                if (!streamIoError.isNullOrBlank()) {
-                    append(" (IOException: $streamIoError)")
-                }
-            }
-            return ExecResult(ok = false, exitCode = -1, output = rawText.trim(), error = err)
-        }
-
-        val exitCode = lastLine.removePrefix(expectedPrefix).trim().toIntOrNull() ?: -1
-        val cleanOutput = nonBlankLines.dropLast(1).joinToString("\n").trim()
-
-        return if (exitCode == 0) {
-            ExecResult(ok = true, exitCode = 0, output = cleanOutput)
-        } else {
-            ExecResult(
-                ok = false,
-                exitCode = exitCode,
-                output = cleanOutput,
-                error = "فشل الأمر برمز خروج $exitCode"
-            )
+        return try {
+            val reply = future.get(SPAWN_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            runCatching { streamRef.getAndSet(null)?.close() }
+            if (reply.contains("SPAWNED")) "SPAWNED" else reply.ifBlank { "OK" }
+        } catch (_: TimeoutException) {
+            runCatching { streamRef.getAndSet(null)?.close() }
+            future.cancel(true)
+            "TIMEOUT_2S"
+        } catch (error: Throwable) {
+            runCatching { streamRef.getAndSet(null)?.close() }
+            future.cancel(true)
+            val root = error.cause ?: error
+            "ERR:${root.message ?: root.javaClass.simpleName}"
         }
     }
 
     /**
      * Verifies that the connected ADB endpoint belongs to THIS exact device by matching both
-     * [Build.FINGERPRINT] and `pm path com.mohammed.callrec`.
+     * [Build.FINGERPRINT] and `pm path com.mohammed.callrec` within strict timeouts.
      */
     fun isThisDevice(context: Context): Boolean {
-        val fpResult = exec(context, "getprop ro.build.fingerprint")
+        val fpResult = exec(context, "getprop ro.build.fingerprint", timeoutMs = 2_000L)
         if (!fpResult.ok) {
             AppLogger.w(TAG, "فشل التحقق من بصمة الجهاز عبر ADB: ${fpResult.error}")
             return false
@@ -225,7 +348,7 @@ object AdbController {
             return false
         }
 
-        val pmResult = exec(context, "pm path $TARGET_PACKAGE")
+        val pmResult = exec(context, "pm path $TARGET_PACKAGE", timeoutMs = 2_000L)
         if (!pmResult.ok || !pmResult.output.contains("package:")) {
             AppLogger.w(TAG, "لم يتم العثور على حزمة $TARGET_PACKAGE عبر pm path")
             return false
@@ -236,7 +359,11 @@ object AdbController {
 
     /**
      * Ensures the standalone UID-2000 shell daemon (`ShellRecorderMain`) is running and bound via
-     * [ShellBinderBridge], then disconnects ADB and stops mDNS immediately.
+     * [ShellBinderBridge] within [SHELL_READY_TIMEOUT_MS] (6s), disconnecting ADB immediately on success.
+     *
+     * If the Binder does not arrive within 6 seconds, reads the full content of
+     * `/data/local/tmp/callrec_shell.log` (3s timeout), logs all of it in [AppLogger], and
+     * surfaces the last non-blank line in [recentAttempts].
      */
     fun ensureShell(context: Context): Boolean {
         val appContext = context.applicationContext
@@ -247,6 +374,7 @@ object AdbController {
             _lastError.value = ""
             _state.value = AdbLinkState.CONNECTED
             _statusMessage.value = CONNECTED_MESSAGE
+            recordAttempt("خدمة الشيل حيّة بالفعل — جاهز للتسجيل")
             AdbNotifier.cancelDown(appContext)
             disconnectAdbOnly(appContext)
             return true
@@ -254,27 +382,33 @@ object AdbController {
 
         _state.value = AdbLinkState.LAUNCHING_SHELL
         _statusMessage.value = "جاري تشغيل خدمة الشيل المستقلة..."
+        recordAttempt("(هـ) إطلاق ShellRecorderMain (مهلة إرسال 2 ثانية + انتظار بايندر 6 ثوانٍ)...")
 
         val apkPath = resolveApkPath(appContext)
         if (apkPath.isNullOrBlank()) {
             val msg = "تعذر تحديد مسار حزمة التطبيق لتشغيل خدمة الشيل"
             _lastError.value = msg
             _state.value = AdbLinkState.FAILED
+            recordAttempt("فشل إطلاق الشيل: $msg")
             AppLogger.e(TAG, msg)
             return false
         }
 
-        val escapedApk = apkPath.replace("\"", "\\\"")
-        val launchCommand =
-            "apk=\"$escapedApk\"; " +
-                "nohup setsid sh -c 'CLASSPATH=\"\$apk\" app_process /system/bin --nice-name=callrec_shell " +
-                "com.mohammed.callrec.shell.ShellRecorderMain </dev/null >/data/local/tmp/callrec_shell.log 2>&1' " +
-                "</dev/null >/dev/null 2>&1 &"
-
-        AppLogger.i(TAG, "إطلاق ShellRecorderMain بشكل منفصل عبر app_process")
-        val launchResult = exec(appContext, launchCommand)
-        if (!launchResult.ok) {
-            AppLogger.w(TAG, "تحذير عند إرسال أمر تشغيل الشيل: ${launchResult.error}")
+        AppLogger.i(TAG, "إطلاق ShellRecorderMain بشكل منفصل عبر app_process (مسار APK محدد)")
+        val spawnStatus = spawnShellDetached(appContext, apkPath)
+        when (spawnStatus) {
+            "SPAWNED" -> {
+                recordAttempt("تم إطلاق ShellRecorderMain (SPAWNED) وإغلاق قناة الشيل — انتظار البايندر (6 ثوانٍ)...")
+                AppLogger.i(TAG, "استجابة أمر الإطلاق: SPAWNED — إغلاق القناة وانتظار ShellBinderBridge (6 ثوانٍ)")
+            }
+            "TIMEOUT_2S" -> {
+                recordAttempt("انتهت مهلة قراءة أمر الإطلاق (2 ثانية) — تم إغلاق القناة ومتابعة انتظار البايندر (6 ثوانٍ)...")
+                AppLogger.w(TAG, "انتهت مهلة قراءة أمر الإطلاق (2 ثانية) — تم إغلاق القناة ومتابعة انتظار ShellBinderBridge")
+            }
+            else -> {
+                recordAttempt("استجابة إطلاق الشيل ($spawnStatus) — انتظار البايندر (6 ثوانٍ)...")
+                AppLogger.i(TAG, "استجابة أمر إطلاق الشيل: $spawnStatus")
+            }
         }
 
         val arrived = ShellBinderBridge.awaitReady(SHELL_READY_TIMEOUT_MS)
@@ -283,74 +417,110 @@ object AdbController {
             _lastError.value = ""
             _state.value = AdbLinkState.CONNECTED
             _statusMessage.value = CONNECTED_MESSAGE
+            recordAttempt("نجح ربط ShellBinderBridge — تم فصل ADB وإيقاف mDNS")
             AdbNotifier.cancelDown(appContext)
             disconnectAdbOnly(appContext)
             AppLogger.i(TAG, "وصل Shell Binder بنجاح — تم فصل ADB وإيقاف NSD تلقائياً")
             return true
         }
 
-        // إذا لم يصل البايندر: اقرأ آخر 12 سطراً من سجل الشيل عبر exec وسجّلها في lastError
-        val tailResult = exec(appContext, "tail -n 12 $SHELL_LOG_PATH 2>/dev/null || echo '(سجل الشيل فارغ)'")
-        val tailOutput = tailResult.output.ifBlank { tailResult.error.ifBlank { "لم يصل البايندر خلال 9 ثوانٍ" } }
-        val diagnosticError = "لم يصل Shell Binder خلال 9 ثوانٍ.\nآخر 12 سطراً من سجل الشيل:\n$tailOutput"
+        // إذا لم يصل الـ IBinder خلال 6 ثوانٍ: اقرأ محتوى /data/local/tmp/callrec_shell.log بمهلة 3 ثوانٍ
+        recordAttempt("لم يصل البايندر خلال 6 ثوانٍ — قراءة $SHELL_LOG_PATH...")
+        val shellLogResult = exec(
+            context = appContext,
+            command = "cat $SHELL_LOG_PATH 2>&1 || echo '(ملف سجل الشيل غير موجود)'",
+            timeoutMs = SHELL_LOG_READ_TIMEOUT_MS
+        )
+
+        val fullShellLog = shellLogResult.output.trim()
+            .takeIf { it.isNotBlank() }
+            ?: shellLogResult.error.takeIf { it.isNotBlank() }
+            ?: "(ملف سجل الشيل فارغ أو تعذرت قراءته)"
+
+        // طباعة كامل محتوى callrec_shell.log في AppLogger
+        AppLogger.e(
+            TAG,
+            "لم يصل Shell Binder خلال 6 ثوانٍ.\n=== محتوى $SHELL_LOG_PATH ===\n$fullShellLog\n=== نهاية سجل الشيل ==="
+        )
+
+        val lastShellLine = fullShellLog
+            .lines()
+            .lastOrNull { it.isNotBlank() }
+            ?.trim()
+            .orEmpty()
+            .ifBlank { "(فارغ)" }
+
+        val diagnosticError = "لم يصل Shell Binder خلال 6 ثوانٍ.\nمحتوى $SHELL_LOG_PATH:\n$fullShellLog"
         _lastError.value = diagnosticError
         _state.value = AdbLinkState.FAILED
-        _statusMessage.value = "فشل ربط خدمة الشيل"
-        AppLogger.e(TAG, diagnosticError)
+        _statusMessage.value = "لم يصل Shell Binder خلال 6 ثوانٍ"
+        recordAttempt("آخر سطر من callrec_shell.log: $lastShellLine")
         return false
     }
 
     /**
-     * Full local connection flow: skips immediately if [healthy], enforces [MAX_AUTO_FAILURES] for
-     * background/automatic attempts, connects locally, verifies [isThisDevice], and launches shell.
+     * Full local connection flow with live step-by-step reporting in [recentAttempts] and strict
+     * per-step timeouts:
+     * (أ) mDNS discovery (3s max) — skipped when manual port is set
+     * (ب) TCP probe on manual/discovered endpoint (2s max)
+     * (ج) ADB TLS handshake `mgr.connect()` (5s max, disconnects & resets manager on timeout)
+     * (د) Device verification `isThisDevice` (4s max)
+     * (هـ) Immediate-exit spawn of `ShellRecorderMain` (2s max read) + await `ShellBinderBridge` (6s max)
      */
-    suspend fun ensureReady(context: Context, isManual: Boolean = false): Boolean {
+    suspend fun ensureReady(context: Context, isManual: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         attachBridgeListener(appContext)
 
         if (healthy()) {
             _state.value = AdbLinkState.CONNECTED
             _statusMessage.value = CONNECTED_MESSAGE
+            recordAttempt("خدمة الشيل متصلة وجاهزة بالفعل")
             disconnectAdbOnly(appContext)
-            return true
+            return@withContext true
         }
 
         if (!isManual && _autoFailureCount.value >= MAX_AUTO_FAILURES) {
             _state.value = AdbLinkState.AUTO_PAUSED
             _statusMessage.value = "توقفت المحاولات التلقائية بعد $MAX_AUTO_FAILURES محاولات — اضغط «اتصل دلوقتي»"
             AppLogger.w(TAG, "تم إيقاف المحاولات التلقائية لمنع الإزعاج (وصلت للحد $MAX_AUTO_FAILURES)")
-            return false
+            return@withContext false
         }
 
-        return connectMutex.withLock {
+        if (!connectionRunning.compareAndSet(false, true)) {
+            if (!isManual) {
+                return@withContext false
+            }
+            recordAttempt("إلغاء المحاولة السابقة وإعادة تهيئة اتصال ADB...")
+            activeConnectJob?.cancel()
+            CallRecAdbManager.reset()
+            val waitDeadline = System.currentTimeMillis() + 1_000L
+            while (System.currentTimeMillis() < waitDeadline) {
+                if (connectionRunning.compareAndSet(false, true)) break
+                delay(100L)
+            }
+            if (!connectionRunning.get()) {
+                connectionRunning.set(true)
+            }
+        }
+
+        try {
             if (healthy()) {
                 _state.value = AdbLinkState.CONNECTED
                 _statusMessage.value = CONNECTED_MESSAGE
                 disconnectAdbOnly(appContext)
-                return@withLock true
+                return@withContext true
             }
 
             _state.value = AdbLinkState.DISCOVERING
             _statusMessage.value = "جاري البحث عن منفذ Wireless Debugging المحلي..."
 
-            val nsd = discovery(appContext)
-            nsd.ensureRunning()
-
-            val endpointsToTry = buildCandidateEndpoints(appContext, nsd)
+            val endpointsToTry = resolveEndpointsWithLiveSteps(appContext)
             if (endpointsToTry.isEmpty()) {
                 recordFailure(
                     isManual = isManual,
-                    reason = "لم يتم العثور على منفذ Wireless Debugging مفتوح محلياً. تأكد من تفعيل تصحيح الأخطاء اللاسلكي."
+                    reason = "لم يتم العثور على منفذ Wireless Debugging مفتوح محلياً. تأكد من تفعيل تصحيح الأخطاء اللاسلكي أو أدخل المنفذ يدوياً."
                 )
-                return@withLock false
-            }
-
-            val manager = runCatching { CallRecAdbManager.getInstance(appContext) }.getOrElse { error ->
-                recordFailure(
-                    isManual = isManual,
-                    reason = "تعذر تهيئة عميل ADB: ${error.message ?: error.javaClass.simpleName}"
-                )
-                return@withLock false
+                return@withContext false
             }
 
             _state.value = AdbLinkState.CONNECTING
@@ -359,95 +529,175 @@ object AdbController {
 
             for (ep in endpointsToTry) {
                 if (!LocalHosts.isLocalAllowed(appContext, ep.host)) continue
-                AppLogger.i(TAG, "محاولة الاتصال بـ Wireless ADB محلياً على ${ep.asAddress()}")
-                val ok = runCatching {
-                    manager.connect(ep.host, ep.port)
-                }.getOrElse { error ->
-                    lastConnectErr = error.message ?: error.javaClass.simpleName
-                    AppLogger.w(TAG, "فشل الاتصال على ${ep.asAddress()}: $lastConnectErr")
-                    false
+
+                // (ب) فحص TCP (مهلة 2 ثانية)
+                recordAttempt("(ب) فحص TCP على ${ep.asAddress()} (مهلة 2 ثانية)...")
+                val tcpReachable = runBlockingTimed(TCP_PROBE_TIMEOUT_MS.toLong()) {
+                    PortScanner.isTcpPortOpen(ep.host, ep.port, TCP_PROBE_TIMEOUT_MS - 150)
+                } == true
+
+                if (!tcpReachable) {
+                    lastConnectErr = "المنفذ ${ep.asAddress()} غير مستجيب لـ TCP"
+                    recordAttempt("فشل فحص TCP على ${ep.asAddress()} (مغلق أو انتهت المهلة)")
+                    continue
                 }
-                if (ok) {
+                recordAttempt("نجح فحص TCP على ${ep.asAddress()}")
+
+                // (ج) مصافحة ADB TLS (مهلة صارمة 5 ثوانٍ مع إعادة إنشاء المدير عند انتهاء المهلة)
+                _statusMessage.value = "جاري مصافحة ADB TLS على ${ep.asAddress()}..."
+                recordAttempt("(ج) بدء مصافحة ADB TLS على ${ep.asAddress()} (مهلة 5 ثوانٍ)...")
+                AppLogger.i(TAG, "محاولة مصافحة ADB TLS محلياً على ${ep.asAddress()}")
+
+                // إعادة إنشاء مدير نظيف قبل كل مصافحة جديدة لضمان عدم وجود حالة عالقة
+                CallRecAdbManager.reset()
+                val manager = runCatching { CallRecAdbManager.getInstance(appContext) }.getOrElse { error ->
+                    lastConnectErr = "تعذر تهيئة عميل ADB: ${error.message ?: error.javaClass.simpleName}"
+                    recordAttempt(lastConnectErr)
+                    continue
+                }
+
+                val tlsResult = runBlockingTimedWithError(TLS_HANDSHAKE_TIMEOUT_MS) {
+                    manager.connect(ep.host, ep.port)
+                }
+
+                if (tlsResult.timedOut) {
+                    lastConnectErr = "انتهت مهلة مصافحة ADB TLS (5 ثوانٍ) على ${ep.asAddress()} — تم إعادة إنشاء المدير"
+                    recordAttempt("انتهت مهلة مصافحة ADB TLS (5 ثوانٍ) على ${ep.asAddress()}")
+                    AppLogger.w(TAG, lastConnectErr)
+                    CallRecAdbManager.reset()
+                    continue
+                }
+
+                if (tlsResult.error != null) {
+                    val errText = tlsResult.error.message ?: tlsResult.error.javaClass.simpleName
+                    lastConnectErr = "خطأ مصافحة TLS على ${ep.asAddress()}: $errText"
+                    recordAttempt("فشلت مصافحة ADB TLS على ${ep.asAddress()}: $errText")
+                    AppLogger.w(TAG, lastConnectErr)
+                    CallRecAdbManager.reset()
+                    continue
+                }
+
+                if (tlsResult.value == true) {
+                    recordAttempt("نجحت مصافحة ADB TLS على ${ep.asAddress()}")
                     connectedEndpoint = ep
                     break
+                } else {
+                    lastConnectErr = "رفض خادم ADB الاتصال على ${ep.asAddress()} (قد يحتاج إعادة اقتران)"
+                    recordAttempt("فشلت مصافحة ADB TLS على ${ep.asAddress()}: لم يُقبل الاتصال")
+                    CallRecAdbManager.reset()
                 }
             }
 
             if (connectedEndpoint == null) {
-                nsd.forgetConnectEndpoint()
+                nsdDiscovery?.forgetConnectEndpoint()
                 recordFailure(
                     isManual = isManual,
-                    reason = if (lastConnectErr.isNotBlank()) {
-                        "تعذر الاتصال بـ Wireless ADB: $lastConnectErr"
-                    } else {
+                    reason = lastConnectErr.ifBlank {
                         "تعذر الاتصال بأي منفذ ADB محلي — تأكد من إتمام الاقتران وتفعيل Wireless Debugging."
                     }
                 )
-                return@withLock false
+                return@withContext false
             }
 
-            if (!isThisDevice(appContext)) {
-                disconnectAdbOnly(appContext)
-                recordFailure(
-                    isManual = isManual,
-                    reason = "فشل التحقق من هوية الجهاز المحلي عبر ADB (isThisDevice)"
-                )
-                return@withLock false
+            // (د) التحقق من الجهاز isThisDevice (مهلة 4 ثوانٍ)
+            _statusMessage.value = "جاري التحقق من هوية الجهاز..."
+            recordAttempt("(د) التحقق من الجهاز isThisDevice (مهلة 4 ثوانٍ)...")
+            val verifiedResult = runBlockingTimedWithError(DEVICE_VERIFY_TIMEOUT_MS) {
+                isThisDevice(appContext)
             }
+            if (verifiedResult.timedOut || verifiedResult.value != true) {
+                val reason = if (verifiedResult.timedOut) {
+                    CallRecAdbManager.reset()
+                    "انتهت مهلة التحقق من الجهاز isThisDevice (4 ثوانٍ)"
+                } else {
+                    "فشل التحقق من هوية الجهاز المحلي عبر ADB (isThisDevice)"
+                }
+                recordAttempt("فشل التحقق من الجهاز: $reason")
+                disconnectAdbOnly(appContext)
+                recordFailure(isManual = isManual, reason = reason)
+                return@withContext false
+            }
+            recordAttempt("نجح التحقق من هوية الجهاز المحلي")
 
             AppSettings.adbLastHost = connectedEndpoint.host
             AppSettings.adbLastPort = connectedEndpoint.port
 
+            // (هـ) إطلاق ShellRecorderMain (2 ثانية) وانتظار ShellBinderBridge (6 ثوانٍ)
             val shellReady = ensureShell(appContext)
             if (!shellReady) {
                 disconnectAdbOnly(appContext)
                 recordFailure(isManual = isManual, reason = _lastError.value.ifBlank { "فشل تشغيل خدمة الشيل" })
-                return@withLock false
+                return@withContext false
             }
 
             true
+        } finally {
+            connectionRunning.set(false)
         }
     }
 
     /**
-     * Disconnects the temporary ADB socket and stops [AdbNsdDiscovery] while keeping the UID-2000
-     * shell daemon running untouched.
+     * Disconnects and resets the temporary ADB client and stops [AdbNsdDiscovery] without ever
+     * blocking the caller, while keeping the UID-2000 shell daemon running untouched.
      */
     fun disconnectAdbOnly(context: Context) {
-        val appContext = context.applicationContext
         runCatching { nsdDiscovery?.stopAll() }
-        runCatching {
-            val manager = CallRecAdbManager.getInstance(appContext)
-            manager.disconnect()
-        }.onFailure { error ->
-            AppLogger.w(TAG, "ملاحظة أثناء فصل ADB المؤقت: ${error.javaClass.simpleName}")
-        }
-        AppLogger.i(TAG, "تم إغلاق اتصال ADB وإيقاف NSD مع بقاء خدمة الشيل نشطة")
+        CallRecAdbManager.reset()
+        AppLogger.i(TAG, "تم إغلاق وإعادة تهيئة اتصال ADB وإيقاف NSD مع بقاء خدمة الشيل نشطة")
     }
 
     /**
-     * Triggered explicitly by the user ("اتصل دلوقتي") — resets auto-failure counter and reconnects.
+     * Strictly non-blocking UI trigger ("اتصل دلوقتي").
+     * Dispatches immediately to [Dispatchers.IO] without touching any lock on the Main Thread.
      */
     fun requestReconnect(context: Context) {
         val appContext = context.applicationContext
         _autoFailureCount.value = 0
         _lastError.value = ""
-        recordAttempt("طلب اتصال يدوي (اتصل دلوقتي)")
-        AppLogger.i(TAG, "طلب اتصال يدوي من المستخدم — تصفير عداد المحاولات")
-        AdbLinkService.start(appContext, manual = true)
+        activeConnectJob?.cancel()
+        activeConnectJob = scope.launch(Dispatchers.IO) {
+            recordAttempt("بدء محاولة اتصال يدوية (اتصل دلوقتي)")
+            AppLogger.i(TAG, "طلب اتصال يدوي من المستخدم — تصفير عداد المحاولات")
+            ensureReady(appContext, isManual = true)
+        }
     }
 
     /**
-     * Saves a manual Wireless Debugging port entered by the user, resets failure counter, and connects.
+     * Strictly non-blocking manual port setter + immediate reconnect on [Dispatchers.IO].
      */
-    fun setManualPortAndReconnect(context: Context, port: Int) {
+    fun useManualPort(context: Context, port: Int) {
         val appContext = context.applicationContext
-        AppSettings.adbManualPort = port.coerceIn(0, 65535)
+        val sanitized = port.coerceIn(0, 65535)
         _autoFailureCount.value = 0
         _lastError.value = ""
-        recordAttempt("تطبيق منفذ اتصال يدوي: $port")
-        AppLogger.i(TAG, "حفظ منفذ ADB يدوي ($port) وإعادة المحاولة")
-        AdbLinkService.start(appContext, manual = true)
+        activeConnectJob?.cancel()
+        activeConnectJob = scope.launch(Dispatchers.IO) {
+            AppSettings.init(appContext)
+            AppSettings.adbManualPort = sanitized
+            recordAttempt("تطبيق منفذ الاتصال اليدوي: $sanitized")
+            AppLogger.i(TAG, "حفظ منفذ ADB يدوي ($sanitized) وإعادة المحاولة")
+            ensureReady(appContext, isManual = true)
+        }
+    }
+
+    /**
+     * Backward-compatible alias for [useManualPort].
+     */
+    fun setManualPortAndReconnect(context: Context, port: Int) {
+        useManualPort(context, port)
+    }
+
+    /**
+     * Strictly non-blocking manual port clear on [Dispatchers.IO].
+     */
+    fun clearManualPort(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch(Dispatchers.IO) {
+            AppSettings.init(appContext)
+            AppSettings.adbManualPort = 0
+            recordAttempt("تم مسح منفذ الاتصال اليدوي")
+            AppLogger.i(TAG, "تم مسح منفذ ADB اليدوي")
+        }
     }
 
     fun pair(
@@ -458,20 +708,25 @@ object AdbController {
         val appContext = context.applicationContext
         val sanitizedCode = code.trim()
         if (!Regex("^\\d{6}$").matches(sanitizedCode)) {
-            AppLogger.w(TAG, "رفض محاولة الاقتران: الكود ليس 6 أرقام")
-            AdbNotifier.showPairResult(
-                context = appContext,
-                success = false,
-                message = "كود الاقتران يجب أن يتكون من 6 أرقام."
-            )
-            onFinished?.invoke()
+            scope.launch(Dispatchers.IO) {
+                AppLogger.w(TAG, "رفض محاولة الاقتران: الكود ليس 6 أرقام")
+                recordAttempt("رفض الاقتران: الكود يجب أن يتكون من 6 أرقام")
+                AdbNotifier.showPairResult(
+                    context = appContext,
+                    success = false,
+                    message = "كود الاقتران يجب أن يتكون من 6 أرقام."
+                )
+                onFinished?.invoke()
+            }
             return
         }
 
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             try {
                 _state.value = AdbLinkState.PAIRING
                 _statusMessage.value = "جاري الاقتران المحلي بـ Wireless Debugging..."
+                recordAttempt("بدء الاقتران بكود الـ 6 أرقام — البحث عن منفذ الاقتران عبر mDNS...")
+
                 val nsd = discovery(appContext)
                 nsd.ensureRunning()
 
@@ -480,38 +735,55 @@ object AdbController {
                     val msg = "لم يتم العثور على منفذ الاقتران تلقائياً. تأكد من بقاء نافذة «إقران الجهاز برمز إقران» مفتوحة ثم أعد المحاولة."
                     _lastError.value = msg
                     _state.value = AdbLinkState.FAILED
+                    recordAttempt("فشل الاقتران: لم يُكتشف منفذ الاقتران عبر mDNS")
                     AppLogger.w(TAG, msg)
                     AdbNotifier.showPairResult(appContext, success = false, message = msg)
                     return@launch
                 }
 
+                recordAttempt("إرسال كود الاقتران إلى ${endpoint.asAddress()}...")
                 AppLogger.i(TAG, "بدء اقتران Wireless ADB على ${endpoint.asAddress()}")
+                CallRecAdbManager.reset()
                 val manager = CallRecAdbManager.getInstance(appContext)
-                val paired = runCatching {
+
+                val pairOutcome = runBlockingTimedWithError(5_000L) {
                     manager.pair(endpoint.host, endpoint.port, sanitizedCode)
-                }.getOrElse { error ->
-                    val errMsg = "فشل الاقتران: ${error.message ?: error.javaClass.simpleName}"
+                }
+
+                if (pairOutcome.timedOut || pairOutcome.error != null) {
+                    CallRecAdbManager.reset()
+                    val errMsg = if (pairOutcome.timedOut) {
+                        "انتهت مهلة الاقتران (5 ثوانٍ) على ${endpoint.asAddress()}"
+                    } else {
+                        "فشل الاقتران: ${pairOutcome.error?.message ?: pairOutcome.error?.javaClass?.simpleName}"
+                    }
                     _lastError.value = errMsg
                     _state.value = AdbLinkState.FAILED
-                    AppLogger.e(TAG, "فشل اقتران Wireless ADB على ${endpoint.asAddress()}", error)
+                    recordAttempt(errMsg)
+                    AppLogger.e(TAG, errMsg, pairOutcome.error)
                     AdbNotifier.showPairResult(appContext, success = false, message = errMsg)
                     return@launch
                 }
 
-                if (paired) {
+                if (pairOutcome.value == true) {
                     AppSettings.adbPaired = true
                     AppSettings.adbLastHost = endpoint.host
                     _autoFailureCount.value = 0
                     _lastError.value = ""
-                    recordAttempt("نجح الاقتران على ${endpoint.asAddress()}")
+                    recordAttempt("نجح الاقتران على ${endpoint.asAddress()} — بدء الاتصال التلقائي...")
                     AppLogger.i(TAG, "نجح اقتران Wireless ADB — جاري تشغيل خدمة الشيل تلقائياً")
                     AdbNotifier.showPairResult(
                         context = appContext,
                         success = true,
                         message = "تم الاقتران بنجاح مع الجهاز المحلي. جاري تشغيل خدمة التسجيل الآن."
                     )
-                    ensureReady(appContext, isManual = true)
+                    // إطلاق الاتصال بعد الاقتران في Job منفصل وقابل للإلغاء إذا ضغط المستخدم "اتصل دلوقتي"
+                    activeConnectJob?.cancel()
+                    activeConnectJob = scope.launch(Dispatchers.IO) {
+                        ensureReady(appContext, isManual = true)
+                    }
                 } else {
+                    CallRecAdbManager.reset()
                     val msg = "لم يُقبل كود الاقتران. تأكد من إدخال الكود الصحيح أثناء فتح نافذة الاقتران."
                     _lastError.value = msg
                     _state.value = AdbLinkState.FAILED
@@ -527,13 +799,14 @@ object AdbController {
 
     /**
      * Generates a comprehensive Arabic diagnostic report without exposing any keys, certificates,
-     * or pairing codes.
+     * or pairing codes. Safe to invoke on [Dispatchers.IO].
      */
     fun diagnostics(context: Context): String {
         val appContext = context.applicationContext
         val nsd = nsdDiscovery
         val localHosts = LocalHosts.ordered(appContext)
         val binderAlive = healthy()
+        val attemptsSnapshot = _recentAttempts.value.take(15)
 
         return buildString {
             appendLine("=== تقرير تشخيص CallRec ===")
@@ -551,13 +824,78 @@ object AdbController {
             appendLine("نقطة إقران NSD: ${nsd?.pairingEndpoint?.value?.asAddress() ?: "غير مكتشفة"}")
             appendLine("عداد إخفاقات المحاولات التلقائية: ${_autoFailureCount.value} / $MAX_AUTO_FAILURES")
             if (_lastError.value.isNotBlank()) {
-                appendLine("آخر خطأ: ${_lastError.value}")
+                appendLine("آخر خطأ / سجل الشيل:")
+                appendLine(_lastError.value)
+            }
+            if (attemptsSnapshot.isNotEmpty()) {
+                appendLine("--- آخر المحاولات ---")
+                attemptsSnapshot.forEach { appendLine(it) }
             }
         }.trim()
     }
 
+    private suspend fun resolveEndpointsWithLiveSteps(context: Context): List<Endpoint> {
+        val candidates = LinkedHashSet<Endpoint>()
+        val hosts = LocalHosts.ordered(context)
+
+        // 1) إذا أدخل المستخدم منفذاً يدوياً: نستخدمه مباشرة ولا نشغّل mDNS ولا PortScanner
+        val manualPort = AppSettings.adbManualPort
+        if (manualPort in 1..65535) {
+            recordAttempt("(أ) استخدام المنفذ اليدوي $manualPort مباشرة (تجاوز mDNS و PortScanner)")
+            hosts.forEach { host -> candidates.add(Endpoint(host, manualPort)) }
+            return candidates.filter { it.usable }
+        }
+
+        // 2) (أ) البحث بـ mDNS (مهلة قصوى 3 ثوانٍ)
+        recordAttempt("(أ) بدء البحث بـ mDNS (مهلة 3 ثوانٍ)...")
+        val nsd = discovery(context)
+        nsd.ensureRunning()
+
+        var discovered = nsd.connectEndpoint.value
+        if (discovered == null) {
+            discovered = withTimeoutOrNull(MDNS_DISCOVERY_TIMEOUT_MS) {
+                while (true) {
+                    val current = nsd.connectEndpoint.value
+                    if (current != null && current.usable) return@withTimeoutOrNull current
+                    delay(150L)
+                }
+                @Suppress("UNREACHABLE_CODE")
+                null
+            }
+        }
+
+        if (discovered != null && discovered.usable) {
+            recordAttempt("اكتشف mDNS نقطة الاتصال: ${discovered.asAddress()}")
+            candidates.add(discovered)
+            // لا نشغّل PortScanner أبداً إذا وجد mDNS منفذاً
+            return candidates.filter { it.usable }
+        }
+
+        recordAttempt("انتهت مهلة mDNS (3 ثوانٍ) دون اكتشاف منفذ اتصال")
+
+        // 3) آخر مضيف ومنفذ ناجح (إن وُجد)
+        val lastHost = AppSettings.adbLastHost
+        val lastPort = AppSettings.adbLastPort
+        if (lastHost.isNotBlank() && lastPort in 1..65535 && LocalHosts.isLocalAllowed(context, lastHost)) {
+            recordAttempt("إضافة آخر منفذ ناجح محفوظ: $lastHost:$lastPort")
+            candidates.add(Endpoint(lastHost, lastPort))
+        }
+
+        // 4) PortScanner الاحتياطي فقط عندما لا يوجد منفذ يدوي ولم يجد mDNS منفذاً (مهلة قصوى 5 ثوانٍ)
+        recordAttempt("بدء فحص المنافذ الاحتياطي PortScanner (حد أقصى 5 ثوانٍ)...")
+        val scanned = PortScanner.scan(
+            hosts = hosts,
+            maxDurationMs = PortScanner.MAX_SCAN_DURATION_MS
+        )
+        recordAttempt("انتهى PortScanner — المنافذ المفتوحة: ${scanned.size}")
+        candidates.addAll(scanned)
+
+        return candidates.filter { it.usable }
+    }
+
     private fun resolveApkPath(context: Context): String? {
-        val pmResult = exec(context, "pm path $TARGET_PACKAGE")
+        val localSource = context.applicationInfo.sourceDir?.takeIf { it.isNotBlank() }
+        val pmResult = exec(context, "pm path $TARGET_PACKAGE", timeoutMs = 2_500L)
         if (pmResult.ok) {
             val paths = pmResult.output.lines()
                 .map { it.trim() }
@@ -569,49 +907,7 @@ object AdbController {
                 return baseApk
             }
         }
-        return context.applicationInfo.sourceDir?.takeIf { it.isNotBlank() }
-    }
-
-    private suspend fun buildCandidateEndpoints(
-        context: Context,
-        nsd: AdbNsdDiscovery
-    ): List<Endpoint> {
-        val candidates = LinkedHashSet<Endpoint>()
-        val hosts = LocalHosts.ordered(context)
-
-        // 1) المنفذ اليدوي إن أدخله المستخدم
-        val manualPort = AppSettings.adbManualPort
-        if (manualPort in 1..65535) {
-            hosts.forEach { host -> candidates.add(Endpoint(host, manualPort)) }
-        }
-
-        // 2) نقطة الاتصال المكتشفة عبر NsdManager (مع انتظار قصير إن لم تصل بعد)
-        var discovered = nsd.connectEndpoint.value
-        if (discovered == null) {
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (System.currentTimeMillis() < deadline && discovered == null) {
-                delay(150L)
-                discovered = nsd.connectEndpoint.value
-            }
-        }
-        if (discovered != null && discovered.usable) {
-            candidates.add(discovered)
-        }
-
-        // 3) آخر مضيف ومنفذ ناجح
-        val lastHost = AppSettings.adbLastHost
-        val lastPort = AppSettings.adbLastPort
-        if (lastHost.isNotBlank() && lastPort in 1..65535 && LocalHosts.isLocalAllowed(context, lastHost)) {
-            candidates.add(Endpoint(lastHost, lastPort))
-        }
-
-        // 4) الفحص الاحتياطي السريع للمنافذ المحلية فقط إذا لم نجد منفذاً عبر mDNS
-        if (candidates.isEmpty()) {
-            AppLogger.i(TAG, "لم يُكتشف منفذ عبر mDNS — تشغيل PortScanner الاحتياطي محلياً")
-            candidates.addAll(PortScanner.scan(hosts))
-        }
-
-        return candidates.filter { it.usable }
+        return localSource
     }
 
     private fun recordFailure(isManual: Boolean, reason: String) {
@@ -630,19 +926,46 @@ object AdbController {
             _state.value = AdbLinkState.FAILED
             _statusMessage.value = "فشل الاتصال اليدوي"
         }
-        recordAttempt("فشل الاتصال: $reason")
+        recordAttempt("انتهت المحاولة بالفشل: ${reason.lines().firstOrNull().orEmpty()}")
         AppLogger.w(TAG, "إخفاق الاتصال بـ ADB (manual=$isManual, count=${_autoFailureCount.value}): $reason")
     }
 
     private suspend fun awaitPairingEndpoint(nsd: AdbNsdDiscovery): Endpoint? {
-        val deadline = System.currentTimeMillis() + PAIRING_ENDPOINT_WAIT_MS
-        while (System.currentTimeMillis() < deadline) {
-            val current = nsd.pairingEndpoint.value
-            if (current != null && current.usable) {
-                return current
+        return withTimeoutOrNull(PAIRING_ENDPOINT_WAIT_MS) {
+            while (true) {
+                val current = nsd.pairingEndpoint.value
+                if (current != null && current.usable) {
+                    return@withTimeoutOrNull current
+                }
+                delay(PAIRING_POLL_INTERVAL_MS)
             }
-            delay(PAIRING_POLL_INTERVAL_MS)
+            @Suppress("UNREACHABLE_CODE")
+            null
+        } ?: nsd.pairingEndpoint.value
+    }
+
+    private data class TimedOutcome<T>(
+        val value: T? = null,
+        val timedOut: Boolean = false,
+        val error: Throwable? = null
+    )
+
+    private fun <T> runBlockingTimed(timeoutMs: Long, block: () -> T): T? {
+        val outcome = runBlockingTimedWithError(timeoutMs, block)
+        return if (!outcome.timedOut && outcome.error == null) outcome.value else null
+    }
+
+    private fun <T> runBlockingTimedWithError(timeoutMs: Long, block: () -> T): TimedOutcome<T> {
+        val future = blockingIoExecutor.submit(Callable { block() })
+        return try {
+            val value = future.get(timeoutMs, TimeUnit.MILLISECONDS)
+            TimedOutcome(value = value)
+        } catch (_: TimeoutException) {
+            future.cancel(true)
+            TimedOutcome(timedOut = true)
+        } catch (error: Throwable) {
+            val cause = error.cause ?: error
+            TimedOutcome(error = cause)
         }
-        return nsd.pairingEndpoint.value
     }
 }

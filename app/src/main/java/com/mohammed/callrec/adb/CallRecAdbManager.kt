@@ -11,7 +11,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Local Wireless ADB connection manager built on `libadb-android` [AbsAdbConnectionManager].
- * Uses [AdbIdentity] RSA-2048/X.509 credentials and defaults to local loopback (`127.0.0.1`).
+ * Uses [AdbIdentity] RSA-2048/X.509 credentials, enforces a strict 5-second timeout, and supports
+ * non-blocking [reset] on timeout so a stuck socket can never block reconnects.
  */
 class CallRecAdbManager private constructor(
     private val adbPrivateKey: PrivateKey,
@@ -33,7 +34,7 @@ class CallRecAdbManager private constructor(
 
     companion object {
         const val DEVICE_NAME: String = "CallRec"
-        private const val DEFAULT_TIMEOUT_SECONDS: Long = 15L
+        private const val DEFAULT_TIMEOUT_SECONDS: Long = 5L
 
         @Volatile
         private var instance: CallRecAdbManager? = null
@@ -48,6 +49,30 @@ class CallRecAdbManager private constructor(
                     adbCertificate = certificate
                 ).also { created ->
                     instance = created
+                }
+            }
+        }
+
+        /**
+         * Detaches the current singleton immediately and disconnects/closes it asynchronously on a
+         * daemon thread so the next [getInstance] creates a clean manager without ever blocking.
+         */
+        fun reset() {
+            val previous = synchronized(this) {
+                val old = instance
+                instance = null
+                old
+            }
+            if (previous != null) {
+                Thread(
+                    {
+                        runCatching { previous.disconnect() }
+                        runCatching { previous.close() }
+                    },
+                    "callrec-adb-manager-reset"
+                ).apply {
+                    isDaemon = true
+                    start()
                 }
             }
         }

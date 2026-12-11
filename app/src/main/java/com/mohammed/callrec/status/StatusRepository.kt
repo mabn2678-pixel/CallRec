@@ -45,7 +45,9 @@ object StatusRepository {
         }
 
         AppSettings.init(ctx)
-        refreshNow(ctx)
+        scope.launch {
+            refreshNow(ctx)
+        }
 
         // دمج فوري لحالة Shell Binder وحالة AdbController
         scope.launch {

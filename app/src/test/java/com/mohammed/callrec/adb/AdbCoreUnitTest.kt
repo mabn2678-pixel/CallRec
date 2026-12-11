@@ -114,4 +114,38 @@ class AdbCoreUnitTest {
             )
         }
     }
+
+    @Test
+    fun `port scanner isTcpPortOpen validates open port and rejects out-of-range ports`() {
+        assertFalse(PortScanner.isTcpPortOpen(LocalHosts.LOOPBACK, 0, timeoutMs = 100))
+        assertFalse(PortScanner.isTcpPortOpen(LocalHosts.LOOPBACK, 70000, timeoutMs = 100))
+        assertFalse(PortScanner.isTcpPortOpen("", 5555, timeoutMs = 100))
+
+        ServerSocket(0, 5, InetAddress.getByName(LocalHosts.LOOPBACK)).use { server ->
+            assertTrue(
+                PortScanner.isTcpPortOpen(
+                    host = LocalHosts.LOOPBACK,
+                    port = server.localPort,
+                    timeoutMs = 500
+                )
+            )
+        }
+    }
+
+    @Test
+    fun `port scanner respects hard maxDurationMs cap`() = runBlocking {
+        val startMs = System.currentTimeMillis()
+        PortScanner.scan(
+            hosts = listOf(LocalHosts.LOOPBACK),
+            portRange = 30000..64000,
+            timeoutMs = 150,
+            concurrency = 16,
+            maxDurationMs = 350L
+        )
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertTrue(
+            "Expected PortScanner to stop promptly around maxDurationMs cap, took ${elapsedMs}ms",
+            elapsedMs < 2_500L
+        )
+    }
 }

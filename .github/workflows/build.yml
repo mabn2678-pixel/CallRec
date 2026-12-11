@@ -72,8 +72,20 @@ jobs:
         if: steps.release_check.outputs.enabled == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
         run: |
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "${{ runner.temp }}/callrec-release.jks"
+          JKS="${{ runner.temp }}/callrec-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$JKS"
+          if ! keytool -list -keystore "$JKS" -alias upload -storepass "$KS_PASS" >/dev/null 2>&1; then
+            if keytool -list -keystore "$JKS" -alias callrec -storepass "$KS_PASS" >/dev/null 2>&1; then
+              keytool -changealias \
+                -keystore "$JKS" \
+                -alias callrec \
+                -destalias upload \
+                -storepass "$KS_PASS" \
+                -keypass "$KS_PASS"
+            fi
+          fi
 
       - name: Build Release APK
         if: steps.release_check.outputs.enabled == 'true'
