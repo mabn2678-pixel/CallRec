@@ -104,6 +104,90 @@ class StorageCryptoAndServiceUnitTest {
     }
 
     @Test
+    fun notificationControls_stateMachine_respectsRingingAndManualStopFlag() {
+        // 1) Active recording always shows Stop button
+        assertTrue(
+            RecordingService.shouldShowStopAction(
+                isRecording = true,
+                callState = com.mohammed.callrec.telephony.CallState.OFFHOOK,
+                autoRecordEnabled = false,
+                manuallyStoppedThisCall = false
+            )
+        )
+        assertTrue(
+            RecordingService.shouldShowStopAction(
+                isRecording = true,
+                callState = com.mohammed.callrec.telephony.CallState.RINGING,
+                autoRecordEnabled = false,
+                manuallyStoppedThisCall = false
+            )
+        )
+
+        // 2) Ringing with autoRecord=true and not stopped shows Stop (to cancel auto-start)
+        assertTrue(
+            RecordingService.shouldShowStopAction(
+                isRecording = false,
+                callState = com.mohammed.callrec.telephony.CallState.RINGING,
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = false
+            )
+        )
+
+        // 3) Tapping Stop during ringing flips button to Start and prevents auto-start on answer
+        assertFalse(
+            RecordingService.shouldShowStopAction(
+                isRecording = false,
+                callState = com.mohammed.callrec.telephony.CallState.RINGING,
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = true
+            )
+        )
+        assertFalse(
+            RecordingService.shouldAutoStartOnOffhook(
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = true,
+                isAlreadyRecording = false
+            )
+        )
+
+        // 4) Ringing with autoRecord=false shows Start button
+        assertFalse(
+            RecordingService.shouldShowStopAction(
+                isRecording = false,
+                callState = com.mohammed.callrec.telephony.CallState.RINGING,
+                autoRecordEnabled = false,
+                manuallyStoppedThisCall = false
+            )
+        )
+
+        // 5) Active call without recording always shows Start button
+        assertFalse(
+            RecordingService.shouldShowStopAction(
+                isRecording = false,
+                callState = com.mohammed.callrec.telephony.CallState.OFFHOOK,
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = true
+            )
+        )
+
+        // 6) Answering with autoRecord=true and not manually stopped auto-starts unless already recording
+        assertTrue(
+            RecordingService.shouldAutoStartOnOffhook(
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = false,
+                isAlreadyRecording = false
+            )
+        )
+        assertFalse(
+            RecordingService.shouldAutoStartOnOffhook(
+                autoRecordEnabled = true,
+                manuallyStoppedThisCall = false,
+                isAlreadyRecording = true
+            )
+        )
+    }
+
+    @Test
     fun m4aTrimmer_replaceFileSafely_preservesOriginalOnEmptyReplacement() {
         val dir = tempFolder.newFolder("trim_safe")
         val original = File(dir, "call-1.m4a").apply { writeText("ORIGINAL_AUDIO") }

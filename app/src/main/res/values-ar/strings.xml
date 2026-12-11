@@ -285,4 +285,17 @@
     <string name="action_show_pairing_notif">إشعار كود الاقتران</string>
     <string name="shell_status_connected">خدمة الشيل متصلة وجاهزة (تقدر تقفل الواي فاي)</string>
     <string name="shell_status_disconnected">خدمة الشيل غير متصلة حالياً</string>
+
+    <!-- إشعار التحكم السريع في تسجيل المكالمات -->
+    <string name="notif_call_channel_name">التحكم في تسجيل المكالمات</string>
+    <string name="notif_call_channel_desc">إشعار مكالمة صامت مستمر يتيح بدء أو إيقاف التسجيل بضغطة واحدة.</string>
+    <string name="notif_call_title_incoming">مكالمة واردة</string>
+    <string name="notif_call_title_outgoing">مكالمة صادرة</string>
+    <string name="notif_call_title_active">مكالمة جارية</string>
+    <string name="notif_call_status_recording">جاري تسجيل المكالمة…</string>
+    <string name="notif_call_status_active_stopped">المكالمة جارية — التسجيل متوقف</string>
+    <string name="notif_call_status_ringing_ready">جاري الرنين — جاهز للتسجيل</string>
+    <string name="notif_call_status_ringing_stopped">جاري الرنين — التسجيل متوقف</string>
+    <string name="notif_action_start_recording">بدء التسجيل</string>
+    <string name="notif_action_stop_recording">إيقاف التسجيل</string>
 </resources>

@@ -285,4 +285,17 @@
     <string name="action_show_pairing_notif">Pairing Code Notification</string>
     <string name="shell_status_connected">Shell service active &amp; ready (Wi-Fi can be off)</string>
     <string name="shell_status_disconnected">Shell service is currently disconnected</string>
+
+    <!-- Call Recording Notification Controls -->
+    <string name="notif_call_channel_name">Call Recording Controls</string>
+    <string name="notif_call_channel_desc">Silent ongoing call notification with quick Start and Stop recording controls.</string>
+    <string name="notif_call_title_incoming">Incoming Call</string>
+    <string name="notif_call_title_outgoing">Outgoing Call</string>
+    <string name="notif_call_title_active">Active Call</string>
+    <string name="notif_call_status_recording">Recording call…</string>
+    <string name="notif_call_status_active_stopped">Call active — Recording stopped</string>
+    <string name="notif_call_status_ringing_ready">Ringing — Ready to record</string>
+    <string name="notif_call_status_ringing_stopped">Ringing — Recording stopped</string>
+    <string name="notif_action_start_recording">Start Recording</string>
+    <string name="notif_action_stop_recording">Stop Recording</string>
 </resources>

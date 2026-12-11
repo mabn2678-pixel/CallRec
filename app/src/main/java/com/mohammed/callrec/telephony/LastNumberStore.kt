@@ -26,7 +26,12 @@ object LastNumberStore {
         startedAtMs: Long? = null
     ): Snapshot = synchronized(lock) {
         val cleanedNumber = number?.trim().orEmpty()
-        val resolvedNumber = if (cleanedNumber.isNotEmpty()) cleanedNumber else current.number
+        val startingNewCall = current.lastState == CallState.IDLE && newState != CallState.IDLE
+        val resolvedNumber = when {
+            cleanedNumber.isNotEmpty() -> cleanedNumber
+            startingNewCall -> ""
+            else -> current.number
+        }
         val resolvedDirection = direction ?: current.direction
         val resolvedStart = startedAtMs ?: current.startedAtMs
 

@@ -7,12 +7,12 @@ import android.content.Intent
 import android.telephony.TelephonyManager
 import com.mohammed.callrec.log.AppLogger
 import com.mohammed.callrec.recording.RecordingService
-import com.mohammed.callrec.settings.AppSettings
 
 /**
  * Receives `android.intent.action.PHONE_STATE`, resolves call direction (`RINGING -> OFFHOOK` =
  * incoming, `IDLE -> OFFHOOK` = outgoing), deduplicates Android's dual phone-state broadcasts,
- * and starts/stops [RecordingService] when [AppSettings.autoRecord] is enabled.
+ * and forwards ringing, offhook, number updates, and idle transitions to [RecordingService] so
+ * interactive Start/Stop Recording notification controls are available for every call.
  */
 class CallStateReceiver : BroadcastReceiver() {
 
@@ -30,15 +30,19 @@ class CallStateReceiver : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         val incomingNumber = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.trim().orEmpty()
         val nowMs = System.currentTimeMillis()
+        val appContext = context.applicationContext
 
         val previous = LastNumberStore.snapshot()
         val prevState = previous.lastState
 
-        // أندرويد يرسل بث PHONE_STATE مرتين (مرة بدون رقم ومرة بالرقم): نحدّث الرقم دون إعادة تشغيل التسجيل
+        // أندرويد يرسل بث PHONE_STATE مرتين (مرة بدون رقم ومرة بالرقم): نحدّث الرقم والإشعار دون إعادة تشغيل التسجيل
         if (newState == prevState) {
             if (incomingNumber.isNotEmpty() && incomingNumber != previous.number) {
                 LastNumberStore.updateNumberIfPresent(incomingNumber)
                 CallEventStore.add("تم تحديث رقم المكالمة في حالة ${stateArabic(newState)}")
+                if (newState == CallState.RINGING || newState == CallState.OFFHOOK) {
+                    RecordingService.updateCallNumber(appContext, incomingNumber)
+                }
             } else {
                 CallEventStore.add("تحديث حالة المكالمة: ${stateArabic(newState)}")
             }
@@ -47,7 +51,7 @@ class CallStateReceiver : BroadcastReceiver() {
 
         when (newState) {
             CallState.RINGING -> {
-                LastNumberStore.updateState(
+                val updated = LastNumberStore.updateState(
                     newState = CallState.RINGING,
                     number = incomingNumber,
                     direction = CallDirection.INCOMING,
@@ -55,6 +59,11 @@ class CallStateReceiver : BroadcastReceiver() {
                 )
                 CallEventStore.add("رنين مكالمة واردة")
                 AppLogger.i(TAG, "تغيير حالة الهاتف: RINGING (مكالمة واردة)")
+                RecordingService.onCallRinging(
+                    context = appContext,
+                    phoneNumber = updated.number,
+                    startedAtMs = nowMs
+                )
             }
 
             CallState.OFFHOOK -> {
@@ -72,17 +81,12 @@ class CallStateReceiver : BroadcastReceiver() {
                 CallEventStore.add("بدء مكالمة (${direction.arabicLabel})")
                 AppLogger.i(TAG, "تغيير حالة الهاتف: $prevState -> OFFHOOK (الاتجاه=${direction.name})")
 
-                if (AppSettings.autoRecord) {
-                    RecordingService.startRecording(
-                        context = context.applicationContext,
-                        phoneNumber = updated.number,
-                        direction = direction,
-                        startedAtMs = nowMs
-                    )
-                } else {
-                    CallEventStore.add("التسجيل التلقائي متوقف من الإعدادات")
-                    AppLogger.i(TAG, "تجاهل بدء التسجيل: autoRecord=false")
-                }
+                RecordingService.onCallOffhook(
+                    context = appContext,
+                    phoneNumber = updated.number,
+                    direction = direction,
+                    startedAtMs = nowMs
+                )
             }
 
             CallState.IDLE -> {
@@ -91,9 +95,7 @@ class CallStateReceiver : BroadcastReceiver() {
                 CallEventStore.add(if (wasOffhook) "انتهاء المكالمة" else "إلغاء/فوات الرنين")
                 AppLogger.i(TAG, "تغيير حالة الهاتف: $prevState -> IDLE")
 
-                if (AppSettings.autoRecord && wasOffhook) {
-                    RecordingService.stopRecording(context.applicationContext)
-                }
+                RecordingService.onCallEnded(appContext)
             }
         }
     }
