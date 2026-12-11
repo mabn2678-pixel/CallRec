@@ -47,23 +47,52 @@ object AppLogger {
         }
     }
 
+    private val PHONE_CANDIDATE_REGEX = Regex("""(?<![\dA-Za-z.])\+?(?:\d[\s\-()]?){8,16}(?![\dA-Za-z.])""")
+    private val ISO_DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
+    /**
+     * Masks any sequence containing 8 or more digits (plain or formatted phone numbers)
+     * keeping only the last 3 digits (e.g. `01012345456` -> `***456`), while leaving
+     * ISO dates (`2026-12-11`) untouched.
+     */
+    fun redact(msg: String): String {
+        if (msg.isEmpty()) return msg
+        return PHONE_CANDIDATE_REGEX.replace(msg) { match ->
+            val raw = match.value
+            val trimmed = raw.trim()
+            if (ISO_DATE_REGEX.matches(trimmed)) {
+                return@replace raw
+            }
+            val digits = raw.filter { it.isDigit() }
+            if (digits.length < 8) {
+                raw
+            } else {
+                val trailingWhitespace = raw.takeLastWhile { it.isWhitespace() }
+                "***${digits.takeLast(3)}$trailingWhitespace"
+            }
+        }
+    }
+
     fun i(tag: String, msg: String) {
-        writeLine(level = "I", tag = tag, msg = msg, throwable = null)
-        runCatching { Log.i(tag, msg) }
+        val safeMsg = redact(msg)
+        writeLine(level = "I", tag = tag, msg = safeMsg, throwable = null)
+        runCatching { Log.i(tag, safeMsg) }
     }
 
     fun w(tag: String, msg: String) {
-        writeLine(level = "W", tag = tag, msg = msg, throwable = null)
-        runCatching { Log.w(tag, msg) }
+        val safeMsg = redact(msg)
+        writeLine(level = "W", tag = tag, msg = safeMsg, throwable = null)
+        runCatching { Log.w(tag, safeMsg) }
     }
 
     fun e(tag: String, msg: String, throwable: Throwable? = null) {
-        writeLine(level = "E", tag = tag, msg = msg, throwable = throwable)
+        val safeMsg = redact(msg)
+        writeLine(level = "E", tag = tag, msg = safeMsg, throwable = throwable)
         runCatching {
             if (throwable != null) {
-                Log.e(tag, msg, throwable)
+                Log.e(tag, safeMsg, throwable)
             } else {
-                Log.e(tag, msg)
+                Log.e(tag, safeMsg)
             }
         }
     }
@@ -179,6 +208,6 @@ object AppLogger {
         PrintWriter(sw).use { pw ->
             throwable.printStackTrace(pw)
         }
-        return sw.toString()
+        return redact(sw.toString())
     }
 }

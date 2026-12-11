@@ -50,13 +50,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mohammed.callrec.R
 import com.mohammed.callrec.log.AppLogger
 import com.mohammed.callrec.ui.theme.CallRecTheme
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,7 @@ fun LogScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -88,7 +92,9 @@ fun LogScreen(
             logText = raw
             activeBytes = size
             if (showFeedback) {
-                snackbarHostState.showSnackbar("تم تحديث سجل التطبيق")
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.snackbar_logs_refreshed)
+                )
             }
         }
     }
@@ -98,7 +104,7 @@ fun LogScreen(
     }
 
     ScreenScaffold(
-        title = "سجل التطبيق",
+        title = stringResource(R.string.log_screen_title),
         onBack = onBack,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = modifier
@@ -116,7 +122,6 @@ fun LogScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // أزرار التحكم داخل FlowRow: تحديث، نسخ، مسح
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
@@ -132,7 +137,10 @@ fun LogScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "الملف النشط: app.log (${formatFileSizeShort(activeBytes)} • حد التدوير 1 MB)",
+                            text = stringResource(
+                                R.string.log_active_file_info,
+                                formatFileSizeShort(activeBytes)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -155,14 +163,16 @@ fun LogScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "تحديث")
+                                Text(text = stringResource(R.string.action_refresh))
                             }
 
                             FilledTonalButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(logText))
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("تم نسخ السجل بالكامل إلى الحافظة")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.snackbar_logs_copied)
+                                        )
                                     }
                                 },
                                 modifier = Modifier
@@ -176,7 +186,7 @@ fun LogScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "نسخ")
+                                Text(text = stringResource(R.string.action_copy_logs))
                             }
 
                             OutlinedButton(
@@ -194,13 +204,12 @@ fun LogScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "مسح")
+                                Text(text = stringResource(R.string.action_clear_logs))
                             }
                         }
                     }
                 }
 
-                // عرض نص app.log بخط Monospace مع تمرير رأسي وأفقي
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -220,7 +229,7 @@ fun LogScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "ملف السجل فارغ حالياً.",
+                                text = stringResource(R.string.log_empty_message),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -257,10 +266,10 @@ fun LogScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = "مسح سجل التطبيق؟") },
+            title = { Text(text = stringResource(R.string.log_clear_dialog_title)) },
             text = {
                 Text(
-                    text = "سيتم حذف محتويات app.log و app.log.1 نهائياً من التخزين الداخلي للتطبيق.",
+                    text = stringResource(R.string.log_clear_dialog_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -271,18 +280,20 @@ fun LogScreen(
                         coroutineScope.launch {
                             withContext(Dispatchers.IO) { AppLogger.clear() }
                             loadLogs(showFeedback = false)
-                            snackbarHostState.showSnackbar("تم مسح سجل التطبيق بنجاح")
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.snackbar_logs_cleared)
+                            )
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = statusColors.problem),
                     modifier = Modifier.testTag("log_screen_confirm_clear_button")
                 ) {
-                    Text(text = "مسح")
+                    Text(text = stringResource(R.string.dialog_confirm_clear))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text(text = "إلغاء")
+                    Text(text = stringResource(R.string.dialog_cancel))
                 }
             }
         )

@@ -2,6 +2,7 @@
 package com.mohammed.callrec.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,17 +51,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mohammed.callrec.R
 import com.mohammed.callrec.data.RecordingEntity
 import com.mohammed.callrec.telephony.CallDirection
 import com.mohammed.callrec.ui.theme.CallRecTheme
 
-private enum class RecordingsFilter(val label: String) {
-    ALL("الكل"),
-    INCOMING("وارد"),
-    OUTGOING("صادر"),
-    STARRED("المفضلة")
+private enum class RecordingsFilter(@StringRes val labelRes: Int) {
+    ALL(R.string.filter_all),
+    INCOMING(R.string.filter_incoming),
+    OUTGOING(R.string.filter_outgoing),
+    STARRED(R.string.filter_starred)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -149,12 +152,12 @@ fun RecordingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = "إلغاء التحديد",
+                                        contentDescription = stringResource(R.string.cd_cancel_selection),
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                                 Text(
-                                    text = "تم تحديد ${selectedIds.size}",
+                                    text = stringResource(R.string.recordings_selected_count, selectedIds.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -179,7 +182,7 @@ fun RecordingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.SelectAll,
-                                        contentDescription = "تحديد الكل",
+                                        contentDescription = stringResource(R.string.cd_select_all),
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
@@ -200,7 +203,7 @@ fun RecordingsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "حذف المحدد")
+                                    Text(text = stringResource(R.string.recordings_delete_selected))
                                 }
                             }
                         }
@@ -215,11 +218,11 @@ fun RecordingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("recordings_search_input"),
-                    placeholder = { Text(text = "ابحث بالاسم أو الرقم...") },
+                    placeholder = { Text(text = stringResource(R.string.recordings_search_placeholder)) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
-                            contentDescription = "بحث"
+                            contentDescription = stringResource(R.string.cd_search)
                         )
                     },
                     trailingIcon = {
@@ -230,7 +233,7 @@ fun RecordingsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "مسح البحث"
+                                    contentDescription = stringResource(R.string.cd_clear_search)
                                 )
                             }
                         }
@@ -240,7 +243,6 @@ fun RecordingsScreen(
                 )
             }
 
-            // فلاتر باستخدام FlowRow لمنع أي تداخل مهما كان عرض الشاشة
             item(key = "recordings_filters_flowrow") {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -252,7 +254,7 @@ fun RecordingsScreen(
                             selected = activeFilter == filter,
                             onClick = { activeFilter = filter },
                             modifier = Modifier.testTag("recordings_filter_${filter.name.lowercase()}"),
-                            label = { Text(text = filter.label) },
+                            label = { Text(text = stringResource(filter.labelRes)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -287,21 +289,19 @@ fun RecordingsScreen(
                                 modifier = Modifier.size(40.dp)
                             )
                             Text(
-                                text = if (recordings.isEmpty()) {
-                                    "لا توجد تسجيلات محفوظة بعد"
-                                } else {
-                                    "لا توجد نتائج مطابقة"
-                                },
+                                text = stringResource(
+                                    if (recordings.isEmpty()) R.string.recordings_empty_title
+                                    else R.string.recordings_no_results_title
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = if (recordings.isEmpty()) {
-                                    "كل مكالمة يتم تسجيلها تُشفّر محلياً بمفتاح AndroidKeyStore وتظهر هنا فوراً."
-                                } else {
-                                    "جرّب تعديل عبارة البحث أو اختيار فلتر آخر."
-                                },
+                                text = stringResource(
+                                    if (recordings.isEmpty()) R.string.recordings_empty_subtitle
+                                    else R.string.recordings_no_results_subtitle
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -339,10 +339,10 @@ fun RecordingsScreen(
         AlertDialog(
             onDismissRequest = { showConfirmDeleteDialog = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = "حذف $count تسجيل(ات)؟") },
+            title = { Text(text = stringResource(R.string.recordings_bulk_delete_title, count)) },
             text = {
                 Text(
-                    text = "سيتم حذف الملفات المشفرة المحددة وسجلاتها نهائياً من الجهاز ولا يمكن التراجع.",
+                    text = stringResource(R.string.recordings_bulk_delete_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -357,12 +357,12 @@ fun RecordingsScreen(
                     colors = ButtonDefaults.textButtonColors(contentColor = statusColors.problem),
                     modifier = Modifier.testTag("recordings_confirm_bulk_delete_button")
                 ) {
-                    Text(text = "حذف نهائي")
+                    Text(text = stringResource(R.string.recordings_bulk_delete_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDeleteDialog = false }) {
-                    Text(text = "إلغاء")
+                    Text(text = stringResource(R.string.dialog_cancel))
                 }
             }
         )

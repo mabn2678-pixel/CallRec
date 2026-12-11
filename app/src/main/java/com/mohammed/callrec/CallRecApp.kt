@@ -4,6 +4,7 @@ package com.mohammed.callrec
 import android.app.Application
 import android.os.Build
 import com.mohammed.callrec.adb.AdbController
+import com.mohammed.callrec.crypto.RecordingCipher
 import com.mohammed.callrec.data.RecordingRepository
 import com.mohammed.callrec.log.AppLogger
 import com.mohammed.callrec.log.CrashLogger
@@ -24,6 +25,7 @@ class CallRecApp : Application() {
 
         AppSettings.init(this)
         AppLogger.init(this)
+        runCatching { RecordingCipher.clearDecryptedTempDir(cacheDir) }
         CrashLogger.install()
         CrashLogger.logPreviousExitReasons(this)
         AdbController.attachBridgeListener(this)

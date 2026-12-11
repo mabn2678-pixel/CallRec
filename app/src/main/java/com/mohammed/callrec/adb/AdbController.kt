@@ -80,6 +80,10 @@ object AdbController {
     const val MAX_AUTO_FAILURES: Int = 3
     const val CONNECTED_MESSAGE: String = "خدمة الشيل شغالة وجاهزة — تقدر تقفل الواي فاي"
 
+    private val DANGEROUS_APK_PATH_CHARS: Set<Char> = setOf(
+        ';', '|', '&', '$', '`', '\n', '\r', '\'', '"', '\\', '(', ')', '<', '>'
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val blockingIoExecutor = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "callrec-adb-io").apply { isDaemon = true }
@@ -330,12 +334,21 @@ object AdbController {
      * reading until standalone `SPAWNED` arrives within [SPAWN_READ_TIMEOUT_MS] (2s), and
      * immediately closing the [AdbStream].
      */
+    internal fun isSafeApkPath(apkPath: String): Boolean {
+        if (!apkPath.startsWith("/data/app/") || !apkPath.endsWith(".apk")) return false
+        if (apkPath.contains("..")) return false
+        return apkPath.none { ch -> ch in DANGEROUS_APK_PATH_CHARS }
+    }
+
     private fun spawnShellDetached(context: Context, apkPath: String): String {
+        if (!isSafeApkPath(apkPath)) {
+            AppLogger.e(TAG, "تم رفض مسار APK غير آمن قبل تشغيل app_process")
+            return "ERR:UNSAFE_APK_PATH"
+        }
         val manager = CallRecAdbManager.getInstance(context)
-        val safeApk = apkPath.replace("'", "").replace("\"", "")
         val spawnScript = buildString {
             append("CLASSPATH=\"")
-            append(safeApk)
+            append(apkPath)
             append("\" nohup setsid app_process /system/bin --nice-name=callrec_shell ")
             append("com.mohammed.callrec.shell.ShellRecorderMain </dev/null >")
             append(SHELL_LOG_PATH)
@@ -448,8 +461,8 @@ object AdbController {
         recordAttempt("(هـ) إطلاق ShellRecorderMain (مهلة إرسال 2 ثانية + انتظار بايندر 6 ثوانٍ)...")
 
         val apkPath = resolveApkPath(appContext)
-        if (apkPath.isNullOrBlank()) {
-            val msg = "تعذر تحديد مسار حزمة التطبيق لتشغيل خدمة الشيل"
+        if (apkPath.isNullOrBlank() || !isSafeApkPath(apkPath)) {
+            val msg = "تم رفض مسار حزمة التطبيق غير الصالح أو غير الآمن قبل تشغيل خدمة الشيل"
             _lastError.value = msg
             _state.value = AdbLinkState.FAILED
             recordAttempt("فشل إطلاق الشيل: $msg")

@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CallRec</string>
+    <string name="app_subtitle">تسجيل المكالمات الشخصي • محلي بالكامل</string>
+    <string name="privacy_badge_local">محلي 100% • بدون شيزوكو أو تتبع</string>
+    <string name="device_target_badge">Samsung Galaxy S20 FE • Android 13 (API 33)</string>
+
+    <!-- التنقل العام -->
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_recordings">التسجيلات</string>
+    <string name="tab_settings">الإعدادات</string>
+    <string name="cd_navigate_back">رجوع</string>
+    <string name="press_back_again_to_exit">اضغط مرة أخرى للخروج</string>
+    <string name="nav_permissions_title">الصلاحيات والبطارية</string>
+    <string name="nav_diagnostics_title">التشخيص والسجلات</string>
+    <string name="action_open_permissions">الصلاحيات</string>
+
+    <!-- القفل بالبصمة والقفل التلقائي -->
+    <string name="lock_prompt_title">فتح CallRec</string>
+    <string name="lock_prompt_subtitle">تحقق بالبصمة أو قفل الجهاز للوصول إلى تسجيلاتك</string>
+    <string name="lock_screen_subtitle">التطبيق محمي بالبصمة — تسجيلاتك مشفّرة ومحلية بالكامل</string>
+    <string name="lock_screen_unlock_button">فتح بالبصمة</string>
+    <string name="lock_screen_cd_locked">التطبيق مقفل</string>
+    <string name="lock_err_no_activity">تعذر العثور على شاشة النشاط لفتح نافذة البصمة.</string>
+    <string name="lock_err_none_enrolled">لا توجد بصمة أو قفل شاشة مفعّل على الجهاز. فعّل قفل الجهاز من إعدادات النظام أولاً.</string>
+    <string name="lock_err_no_hardware">الجهاز لا يدعم التحقق الحيوي أو قفل الجهاز المطلوب.</string>
+    <string name="lock_err_hw_unavailable">مستشعر البصمة غير متاح مؤقتاً. حاول مرة أخرى بعد لحظة.</string>
+    <string name="lock_err_canceled">تم إلغاء التحقق. اضغط «فتح بالبصمة» للمحاولة مرة أخرى.</string>
+    <string name="lock_err_lockout">محاولات كثيرة خاطئة — انتظر 30 ثانية أو استخدم قفل الجهاز.</string>
+    <string name="lock_err_lockout_permanent">تم قفل مستشعر البصمة مؤقتاً — استخدم رمز أو نمط قفل الجهاز.</string>
+    <string name="lock_err_generic">تعذر التحقق الحيوي على هذا الجهاز (رمز=%1$d).</string>
+    <string name="lock_err_prompt_failed">تعذر عرض نافذة البصمة: %1$s</string>
+
+    <!-- الشاشة الرئيسية -->
+    <string name="home_status_ready_title">جاهز للتسجيل — خدمة الشيل شغالة</string>
+    <string name="home_status_connecting_title">جاري الربط…</string>
+    <string name="home_status_needs_action_title">يحتاج إجراء</string>
+    <string name="home_status_ready_offline_desc">التسجيل يعمل بكفاءة حتى والواي فاي مقفول.</string>
+    <string name="home_status_action_permissions">فتح شاشة الصلاحيات</string>
+    <string name="home_status_action_adb">فتح إعداد خدمة الشيل (ADB)</string>
+    <string name="home_stat_recordings_label">عدد التسجيلات</string>
+    <string name="home_stat_recordings_unit">تسجيل</string>
+    <string name="home_stat_storage_label">المساحة المستهلكة</string>
+    <string name="home_stat_storage_unit">MB</string>
+    <string name="home_auto_record_title">التسجيل التلقائي</string>
+    <string name="home_auto_record_on">مفعّل — يسجّل ويشفّر كل مكالمة تلقائياً</string>
+    <string name="home_auto_record_off">متوقف حالياً</string>
+    <string name="home_latest_recordings">آخر 5 تسجيلات</string>
+    <string name="home_view_all">عرض الكل</string>
+    <string name="home_empty_title">لا توجد تسجيلات بعد</string>
+    <string name="home_empty_subtitle">ستظهر أحدث 5 مكالمات مسجّلة ومشفّرة محلياً هنا فور انتهاء أول مكالمة.</string>
+
+    <!-- شاشة التسجيلات -->
+    <string name="filter_all">الكل</string>
+    <string name="filter_incoming">وارد</string>
+    <string name="filter_outgoing">صادر</string>
+    <string name="filter_starred">المفضلة</string>
+    <string name="recordings_search_placeholder">ابحث بالاسم أو الرقم…</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_clear_search">مسح البحث</string>
+    <string name="recordings_selected_count">تم تحديد %1$d</string>
+    <string name="cd_cancel_selection">إلغاء التحديد</string>
+    <string name="cd_select_all">تحديد الكل</string>
+    <string name="recordings_delete_selected">حذف المحدد</string>
+    <string name="recordings_empty_title">لا توجد تسجيلات محفوظة بعد</string>
+    <string name="recordings_empty_subtitle">كل مكالمة يتم تسجيلها تُشفّر محلياً بمفتاح AndroidKeyStore وتظهر هنا فوراً.</string>
+    <string name="recordings_no_results_title">لا توجد نتائج مطابقة</string>
+    <string name="recordings_no_results_subtitle">جرّب تعديل عبارة البحث أو اختيار فلتر آخر.</string>
+    <string name="recordings_bulk_delete_title">حذف %1$d تسجيل(ات)؟</string>
+    <string name="recordings_bulk_delete_body">سيتم حذف الملفات المشفرة المحددة وسجلاتها نهائياً من الجهاز ولا يمكن التراجع.</string>
+    <string name="recordings_bulk_delete_confirm">حذف نهائي</string>
+    <string name="recordings_snackbar_bulk_deleted">تم حذف %1$d تسجيل(ات) نهائياً</string>
+    <string name="recordings_snackbar_single_deleted">تم حذف التسجيل نهائياً</string>
+    <string name="recording_unknown_call">مكالمة غير معروفة</string>
+    <string name="cd_selected">محدد</string>
+    <string name="cd_star_add">إضافة للمفضلة</string>
+    <string name="cd_star_remove">إزالة من المفضلة</string>
+    <string name="call_dir_incoming">وارد</string>
+    <string name="call_dir_outgoing">صادر</string>
+    <string name="call_dir_unknown">مكالمة</string>
+
+    <!-- مشغل التسجيل -->
+    <string name="player_preparing">جاري فك تشفير التسجيل وتجهيز المشغّل…</string>
+    <string name="player_decrypt_failed">تعذر فك تشفير التسجيل للتشغيل (%1$s).</string>
+    <string name="player_playback_failed">تعذر تشغيل الملف الصوتي (%1$s).</string>
+    <string name="player_waveform_playing">جاري تشغيل الصوت المشفّر</string>
+    <string name="player_waveform_paused">متوقف مؤقتاً</string>
+    <string name="cd_rewind_10">ترجيع 10 ثوانٍ</string>
+    <string name="cd_forward_10">تقديم 10 ثوانٍ</string>
+    <string name="cd_play">تشغيل</string>
+    <string name="cd_pause">إيقاف مؤقت</string>
+    <string name="player_export_button">تصدير التسجيل</string>
+    <string name="player_exporting">جاري التصدير…</string>
+    <string name="player_export_success">تم التصدير بنجاح</string>
+    <string name="player_export_failed">فشل تصدير التسجيل</string>
+    <string name="player_delete_button">حذف</string>
+    <string name="player_delete_dialog_title">حذف التسجيل نهائياً؟</string>
+    <string name="player_delete_dialog_body">سيتم حذف ملف التسجيل المشفر وسجله من قاعدة البيانات ولا يمكن التراجع عن ذلك.</string>
+
+    <!-- شاشة الإعدادات -->
+    <string name="settings_section_appearance">المظهر واللغة</string>
+    <string name="settings_theme_mode_title">وضع المظهر</string>
+    <string name="settings_theme_system">تلقائي (النظام)</string>
+    <string name="settings_theme_dark">داكن AMOLED</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_accent_color_title">لون التطبيق الأساسي</string>
+    <string name="accent_emerald">الزمردي</string>
+    <string name="accent_royal_blue">الأزرق الملكي</string>
+    <string name="accent_indigo">البنفسجي الهادئ</string>
+    <string name="accent_amber">العنبر الدافئ</string>
+    <string name="settings_language_title">اللغة / Language</string>
+    <string name="settings_lang_system">تلقائي</string>
+    <string name="settings_lang_arabic">العربية</string>
+    <string name="settings_lang_english">English</string>
+
+    <string name="settings_section_recording">التسجيل</string>
+    <string name="settings_auto_record_title">التسجيل التلقائي للمكالمات</string>
+    <string name="settings_auto_record_subtitle">بدء وإيقاف التسجيل تلقائياً مع كل مكالمة واردة أو صادرة</string>
+    <string name="settings_audio_quality">جودة الصوت</string>
+    <string name="settings_auto_delete_title">الحذف التلقائي (لا يحذف التسجيلات المميزة بنجمة)</string>
+    <string name="settings_retention_none">بدون</string>
+    <string name="settings_retention_7d">7 أيام</string>
+    <string name="settings_retention_30d">30 يوماً</string>
+    <string name="settings_retention_90d">90 يوماً</string>
+    <string name="settings_purge_now">تنظيف التسجيلات القديمة الآن</string>
+    <string name="settings_snackbar_purged">تم حذف %1$d تسجيل(ات) قديمة غير مفضلة</string>
+    <string name="settings_snackbar_purge_none">لا توجد تسجيلات غير مفضلة أقدم من %1$d يوماً</string>
+
+    <string name="settings_section_privacy">الخصوصية والأمان</string>
+    <string name="settings_app_lock_title">قفل التطبيق بالبصمة</string>
+    <string name="settings_app_lock_subtitle">يتطلب التحقق بالبصمة أو قفل الجهاز عند فتح التطبيق</string>
+    <string name="settings_snackbar_lock_on">تم تفعيل قفل التطبيق بالبصمة</string>
+    <string name="settings_snackbar_lock_off">تم إيقاف قفل التطبيق</string>
+    <string name="settings_auto_lock_timeout_title">مهلة القفل التلقائي</string>
+    <string name="settings_auto_lock_immediate">فوري عند الخروج</string>
+    <string name="settings_auto_lock_30s">30 ثانية</string>
+    <string name="settings_auto_lock_1m">دقيقة واحدة</string>
+    <string name="settings_allow_screenshots_title">السماح بلقطات الشاشة</string>
+    <string name="settings_allow_screenshots_subtitle">مقفول افتراضياً لتفعيل FLAG_SECURE وحماية الخصوصية</string>
+
+    <string name="settings_section_advanced">متقدم</string>
+    <string name="settings_nav_adb_title">إعداد خدمة الشيل والـ ADB</string>
+    <string name="settings_nav_adb_subtitle">الاقتران المحلي، المنفذ اليدوي، وتشغيل خدمة UID 2000</string>
+    <string name="settings_nav_diagnostics_title">التشخيص</string>
+    <string name="settings_nav_diagnostics_subtitle">حالة الصلاحيات، Shell Binder، البطارية، واختبار 10 ثوانٍ</string>
+    <string name="settings_nav_permissions_title">الصلاحيات</string>
+    <string name="settings_nav_permissions_subtitle">منح صلاحيات المكالمات والميكروفون واستثناء البطارية</string>
+    <string name="settings_nav_call_events_title">أحداث المكالمات</string>
+    <string name="settings_nav_call_events_subtitle">سجل حالات PHONE_STATE والبدء والتوقف الأخير</string>
+    <string name="settings_nav_logs_title">سجل التطبيق</string>
+    <string name="settings_nav_logs_subtitle">عرض ونسخ ومسح ملف app.log الداخلي</string>
+
+    <!-- شاشة ADB -->
+    <string name="adb_screen_title">إعداد خدمة الشيل والـ ADB</string>
+    <string name="adb_status_connected_title">خدمة الشيل شغالة</string>
+    <string name="adb_status_connected_desc">جاهز للتسجيل — تقدر تقفل الواي فاي الآن بأمان.</string>
+    <string name="adb_status_connecting_title">جاري الربط وتشغيل خدمة الشيل…</string>
+    <string name="adb_status_disconnected_title">خدمة الشيل غير متصلة</string>
+    <string name="adb_guide_title">خطوات التشغيل مرة واحدة (بعد إعادة تشغيل الجهاز)</string>
+    <string name="adb_guide_step_1">1. افتح خيارات المطوّر ← تصحيح الأخطاء اللاسلكي (Wireless Debugging) وفعّله.</string>
+    <string name="adb_guide_step_2">2. اضغط زر «اقتران بكود» بالأسفل ليظهر إشعار الإقران في شريط الإشعارات.</string>
+    <string name="adb_guide_step_3">3. اضغط «إقران الجهاز برمز إقران» ثم اسحب شريط الإشعارات واكتب الكود المكون من 6 أرقام.</string>
+    <string name="adb_guide_step_4">4. بعد نجاح الاقتران اضغط «اتصل دلوقتي» — وبمجرد الاتصال يمكنك إغلاق الواي فاي بحرية.</string>
+    <string name="adb_actions_title">إجراءات سريعة</string>
+    <string name="adb_action_pair_code">اقتران بكود</string>
+    <string name="adb_action_connect_now">اتصل دلوقتي</string>
+    <string name="adb_action_copy_diag">نسخ التشخيص</string>
+    <string name="adb_manual_port_title">المنفذ اليدوي (اختياري كبديل)</string>
+    <string name="adb_manual_port_desc">أدخل رقم المنفذ الظاهر في شاشة تصحيح الأخطاء اللاسلكي إذا تعذّر الاكتشاف التلقائي.</string>
+    <string name="adb_manual_port_label">رقم المنفذ</string>
+    <string name="adb_manual_port_placeholder">مثال: 37319</string>
+    <string name="adb_action_apply">تطبيق</string>
+    <string name="adb_action_clear">مسح</string>
+    <string name="adb_recent_attempts_title">آخر المحاولات</string>
+    <string name="adb_recent_attempts_empty">لا توجد محاولات اتصال مسجّلة في هذه الجلسة بعد.</string>
+    <string name="adb_snackbar_pair_notif">تم إرسال إشعار الاقتران — اسحب شريط الإشعارات وأدخل كود الـ 6 أرقام</string>
+    <string name="adb_snackbar_connect_started">بدأ الاتصال المحلي وتشغيل خدمة الشيل…</string>
+    <string name="adb_snackbar_diag_copied">تم نسخ تقرير التشخيص (بدون مفاتيح أو أكواد)</string>
+    <string name="adb_snackbar_invalid_port">أدخل رقم منفذ صحيح بين 1 و 65535</string>
+    <string name="adb_snackbar_port_applied">تم تطبيق المنفذ %1$d وجاري الاتصال…</string>
+    <string name="adb_snackbar_port_cleared">تم مسح المنفذ اليدوي</string>
+
+    <!-- شاشة التشخيص -->
+    <string name="diag_title">التشخيص</string>
+    <string name="diag_cd_refresh">تحديث التشخيص</string>
+    <string name="diag_permissions_title">حالة الصلاحيات</string>
+    <string name="diag_badge_complete">مكتملة</string>
+    <string name="diag_badge_missing">ناقصة (%1$d)</string>
+    <string name="diag_permissions_ok">جميع صلاحيات المكالمات والميكروفون وسجل المكالمات ممنوحة وجاهزة.</string>
+    <string name="diag_permissions_missing">الصلاحيات الناقصة: %1$s</string>
+    <string name="diag_action_review_perms">مراجعة الصلاحيات</string>
+    <string name="diag_action_grant_perms">منح الصلاحيات الناقصة</string>
+    <string name="diag_shell_title">حالة ShellBinderBridge</string>
+    <string name="diag_badge_alive">حي ومتصل</string>
+    <string name="diag_badge_stopped">متوقف</string>
+    <string name="diag_action_manage_adb">إدارة شاشة ADB</string>
+    <string name="diag_action_start_adb">تشغيل من شاشة ADB</string>
+    <string name="diag_battery_title">استثناء توفير البطارية</string>
+    <string name="diag_badge_exempt">مستثنى</string>
+    <string name="diag_badge_restricted">مقيّد</string>
+    <string name="diag_battery_ok">التطبيق مستثنى من قيود تحسين البطارية ويعمل بثبات في الخلفية.</string>
+    <string name="diag_battery_restricted">النظام قد يوقف خدمة التسجيل أثناء المكالمات الطويلة. يُنصح بمنح الاستثناء.</string>
+    <string name="diag_action_request_battery">طلب الاستثناء الآن</string>
+    <string name="diag_self_test_title">اختبار تسجيل 10 ثوانٍ</string>
+    <string name="diag_self_test_desc">يتحقق من استجابة خدمة الشيل ومستوى الصوت وكتابة ملف M4A فعلياً.</string>
+    <string name="diag_exit_reasons_empty">لم يسجّل النظام أي إغلاق غير طبيعي سابق للعملية.</string>
+
+    <!-- شاشة أحداث المكالمات -->
+    <string name="call_events_title">أحداث المكالمات</string>
+    <string name="call_events_refreshed">تم تحديث قائمة أحداث المكالمات</string>
+    <string name="call_events_cleared">تم مسح أحداث المكالمات</string>
+    <string name="call_events_empty_title">لا توجد أحداث مكالمات مسجّلة حالياً</string>
+    <string name="call_events_empty_subtitle">تُسجَّل هنا حالات الرنين والبدء والانتهاء وحفظ التسجيلات لحظياً (آخر 100 حدث).</string>
+
+    <!-- شاشة الصلاحيات -->
+    <string name="permissions_summary_ready">جميع الصلاحيات الأساسية ممنوحة وجاهزة للعمل</string>
+    <string name="permissions_summary_missing">توجد صلاحيات ناقصة مطلوبة لعمل التسجيل بدقة</string>
+    <string name="permissions_count_format">%1$d من %2$d ممنوحة</string>
+    <string name="permissions_action_request_all">طلب كل الناقص</string>
+    <string name="permissions_action_battery">استثناء من توفير البطارية</string>
+    <string name="permissions_action_open_settings">فتح إعدادات التطبيق</string>
+    <string name="permissions_action_grant">منح</string>
+    <string name="permissions_status_granted">ممنوحة</string>
+    <string name="permissions_status_missing">ناقصة</string>
+    <string name="permissions_status_not_required">غير مطلوبة لهذا الإصدار</string>
+    <string name="permissions_battery_title">استثناء تحسين البطارية</string>
+    <string name="permissions_battery_desc">يمنع النظام من إيقاف خدمة تسجيل المكالمات أثناء عملها في الخلفية.</string>
+    <string name="permissions_battery_exempt">مستثنى وجاهز</string>
+    <string name="permissions_battery_restricted">مقيّد بالتوفير</string>
+    <string name="permissions_all_already_granted">جميع الصلاحيات المطلوبة ممنوحة بالفعل</string>
+    <string name="permissions_snackbar_granted">تم منح صلاحية: %1$s</string>
+    <string name="permissions_snackbar_denied">تم رفض صلاحية: %1$s — يمكنك تفعيلها من إعدادات التطبيق</string>
+    <string name="permissions_snackbar_batch_result">تم تحديث الصلاحيات (%1$d ممنوحة، %2$d مرفوضة)</string>
+
+    <!-- شاشة السجل -->
+    <string name="log_screen_title">سجل التطبيق</string>
+    <string name="log_active_file_info">الملف النشط: app.log (%1$s • حد التدوير 1 MB • تعتيم تلقائي)</string>
+    <string name="log_empty_message">ملف السجل فارغ حالياً.</string>
+    <string name="log_clear_dialog_title">مسح سجل التطبيق؟</string>
+    <string name="log_clear_dialog_body">سيتم حذف محتويات app.log و app.log.1 نهائياً من التخزين الداخلي للتطبيق.</string>
+    <string name="section_system_readiness">جاهزية البنية الأساسية</string>
+    <string name="section_exit_reasons">آخر أسباب إغلاق العملية (API 30+)</string>
+    <string name="section_live_logs">سجل الأحداث المباشر (app.log)</string>
+    <string name="metric_log_size_title">حجم السجل النشط</string>
+    <string name="metric_log_limit_subtitle">تدوير تلقائي عند 1 ميجابايت</string>
+    <string name="metric_log_entries_title">عدد الأسطر المسجلة</string>
+    <string name="metric_backup_active">نسخة app.log.1 موجودة</string>
+    <string name="metric_backup_none">لا توجد نسخة مدوّرة بعد</string>
+    <string name="filter_info">معلومات</string>
+    <string name="filter_warn">تحذيرات</string>
+    <string name="filter_error">أخطاء</string>
+    <string name="action_refresh">تحديث</string>
+    <string name="action_copy_logs">نسخ</string>
+    <string name="action_clear_logs">مسح</string>
+    <string name="action_test_info">اختبار معلومة</string>
+    <string name="action_test_warn">اختبار تحذير</string>
+    <string name="action_test_error">اختبار خطأ</string>
+    <string name="dialog_clear_title">تأكيد مسح السجل</string>
+    <string name="dialog_clear_body">سيتم حذف محتويات app.log و app.log.1 نهائياً من التخزين الداخلي للتطبيق. هل تريد المتابعة؟</string>
+    <string name="dialog_confirm_clear">مسح نهائي</string>
+    <string name="dialog_cancel">إلغاء</string>
+    <string name="empty_exit_reasons">لم يسجل النظام أي عمليات إغلاق سابقة لهذا التطبيق حتى الآن.</string>
+    <string name="empty_logs_title">ملف السجل فارغ حالياً</string>
+    <string name="empty_logs_subtitle">اضغط على أحد أزرار الاختبار بالأعلى لتسجيل حدث فوري والتأكد من عمل AppLogger.</string>
+    <string name="snackbar_logs_copied">تم نسخ السجل بالكامل إلى الحافظة</string>
+    <string name="snackbar_logs_cleared">تم مسح ملفات السجل بنجاح</string>
+    <string name="snackbar_logs_refreshed">تم تحديث السجلات</string>
+    <string name="snackbar_test_logged">تم تسجيل حدث اختباري جديد في app.log</string>
+    <string name="module_logger_title">AppLogger &amp; CrashLogger</string>
+    <string name="module_logger_status">نشط ومُثبّت</string>
+    <string name="module_binder_title">AIDL / Shell Binder</string>
+    <string name="module_binder_status">مُفعّل وجاهز</string>
+    <string name="module_adb_title">Wireless ADB المحلي</string>
+    <string name="module_adb_status">libadb 3.1.1 جاهز</string>
+    <string name="module_storage_title">Room + Media3 + Biometric</string>
+    <string name="module_storage_status">الاعتماديات جاهزة</string>
+    <string name="cd_refresh_logs">تحديث سجل الأحداث</string>
+    <string name="cd_copy_logs">نسخ محتوى السجل</string>
+    <string name="cd_clear_logs">مسح سجل الأحداث</string>
+    <string name="cd_shield_logo">شعار الخصوصية لتطبيق CallRec</string>
+    <string name="section_self_test">اختبار تسجيل الصوتين (10 ثوانٍ)</string>
+    <string name="action_run_self_test">اختبار تسجيل 10 ثوانٍ</string>
+    <string name="action_self_test_running">جاري التسجيل (10 ثوانٍ)…</string>
+    <string name="action_reconnect_now">اتصل دلوقتي</string>
+    <string name="action_show_pairing_notif">إشعار كود الاقتران</string>
+    <string name="shell_status_connected">خدمة الشيل متصلة وجاهزة (تقدر تقفل الواي فاي)</string>
+    <string name="shell_status_disconnected">خدمة الشيل غير متصلة حالياً</string>
+</resources>

@@ -3,6 +3,12 @@ package com.mohammed.callrec.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -56,13 +62,13 @@ import kotlinx.coroutines.launch
 
 enum class ShellTab(
     val route: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("tab_home", "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
-    RECORDINGS("tab_recordings", "التسجيلات", Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
-    SETTINGS("tab_settings", "الإعدادات", Icons.Filled.Settings, Icons.Outlined.Settings)
+    HOME("tab_home", R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
+    RECORDINGS("tab_recordings", R.string.tab_recordings, Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
+    SETTINGS("tab_settings", R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings)
 }
 
 enum class ShellRoute {
@@ -96,7 +102,6 @@ fun AppShell(
     var appLockEnabled by remember { mutableStateOf(AppSettings.appLockEnabled) }
     val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()
 
-    // تغليف التطبيق بشاشة القفل إذا كان القفل مفعّلاً وحالة AppLock.unlocked == false (في الذاكرة فقط)
     if (appLockEnabled && !unlocked) {
         LockScreen(
             onUnlocked = {
@@ -111,7 +116,6 @@ fun AppShell(
     val allRecordings by repository.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val totalSizeBytes by repository.totalSizeBytes().collectAsStateWithLifecycle(initialValue = 0L)
 
-    // حفظ سجل الشاشات والتسجيل المفتوح عبر rememberSaveable للحفاظ على المشغّل عند العودة من CreateDocument
     var backStackNames by rememberSaveable { mutableStateOf(listOf(ShellRoute.HOME.name)) }
     var selectedRecordingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
@@ -152,13 +156,16 @@ fun AppShell(
             return
         }
 
-        // في الرئيسية: أول ضغطة تعرض Toast "اضغط مرة أخرى للخروج"، والثانية خلال ثانيتين تغلق التطبيق
         val now = System.currentTimeMillis()
         if (now - lastBackPressMs <= EXIT_CONFIRM_WINDOW_MS) {
             activity?.finish()
         } else {
             lastBackPressMs = now
-            Toast.makeText(context, "اضغط مرة أخرى للخروج", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                context.getString(R.string.press_back_again_to_exit),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -214,8 +221,8 @@ fun AppShell(
             }
             val topBarTitle = when (activeTab) {
                 ShellTab.HOME -> stringResource(R.string.app_name)
-                ShellTab.RECORDINGS -> "التسجيلات"
-                ShellTab.SETTINGS -> "الإعدادات"
+                ShellTab.RECORDINGS -> stringResource(R.string.tab_recordings)
+                ShellTab.SETTINGS -> stringResource(R.string.tab_settings)
             }
 
             Scaffold(
@@ -257,6 +264,7 @@ fun AppShell(
                         ) {
                             ShellTab.entries.forEach { tab ->
                                 val selected = activeTab == tab
+                                val tabLabel = stringResource(tab.labelRes)
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { selectTab(tab) },
@@ -264,12 +272,12 @@ fun AppShell(
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
+                                            contentDescription = tabLabel
                                         )
                                     },
                                     label = {
                                         Text(
-                                            text = tab.label,
+                                            text = tabLabel,
                                             style = MaterialTheme.typography.labelMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -293,81 +301,98 @@ fun AppShell(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    when (activeTab) {
-                        ShellTab.HOME -> {
-                            HomeTab(
-                                latestRecordings = allRecordings.take(5),
-                                totalRecordingsCount = allRecordings.size,
-                                totalStorageBytes = totalSizeBytes ?: 0L,
-                                onOpenPermissions = { pushRoute(ShellRoute.PERMISSIONS) },
-                                onOpenAdb = { pushRoute(ShellRoute.ADB) },
-                                onOpenAllRecordings = { selectTab(ShellTab.RECORDINGS) },
-                                onSelectRecording = { recording ->
-                                    selectedRecordingId = recording.id
-                                },
-                                onToggleStar = { recording ->
-                                    coroutineScope.launch {
-                                        repository.toggleStar(recording.id)
-                                    }
-                                }
-                            )
-                        }
-
-                        ShellTab.RECORDINGS -> {
-                            RecordingsScreen(
-                                recordings = allRecordings,
-                                onSelectRecording = { recording ->
-                                    selectedRecordingId = recording.id
-                                },
-                                onToggleStar = { recording ->
-                                    coroutineScope.launch {
-                                        repository.toggleStar(recording.id)
-                                    }
-                                },
-                                onDeleteSelected = { ids ->
-                                    coroutineScope.launch {
-                                        val deleted = repository.deleteByIds(ids)
-                                        if (selectedRecordingId in ids) {
-                                            selectedRecordingId = null
+                    AnimatedContent(
+                        targetState = activeTab,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(durationMillis = 200)) togetherWith
+                                fadeOut(animationSpec = tween(durationMillis = 150))
+                        },
+                        label = "shell_tab_transition"
+                    ) { tab ->
+                        when (tab) {
+                            ShellTab.HOME -> {
+                                HomeTab(
+                                    latestRecordings = allRecordings.take(5),
+                                    totalRecordingsCount = allRecordings.size,
+                                    totalStorageBytes = totalSizeBytes ?: 0L,
+                                    onOpenPermissions = { pushRoute(ShellRoute.PERMISSIONS) },
+                                    onOpenAdb = { pushRoute(ShellRoute.ADB) },
+                                    onOpenAllRecordings = { selectTab(ShellTab.RECORDINGS) },
+                                    onSelectRecording = { recording ->
+                                        selectedRecordingId = recording.id
+                                    },
+                                    onToggleStar = { recording ->
+                                        coroutineScope.launch {
+                                            repository.toggleStar(recording.id)
                                         }
-                                        snackbarHostState.showSnackbar("تم حذف $deleted تسجيل(ات) نهائياً")
                                     }
-                                }
-                            )
-                        }
+                                )
+                            }
 
-                        ShellTab.SETTINGS -> {
-                            SettingsScreen(
-                                appLockEnabled = appLockEnabled,
-                                onAppLockChanged = { enabled ->
-                                    AppSettings.appLockEnabled = enabled
-                                    appLockEnabled = enabled
-                                    if (enabled) {
-                                        AppLock.markUnlocked()
-                                    }
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            if (enabled) "تم تفعيل قفل التطبيق بالبصمة" else "تم إيقاف قفل التطبيق"
-                                        )
-                                    }
-                                },
-                                onPurgeOldNow = { days ->
-                                    coroutineScope.launch {
-                                        val deleted = repository.purgeOlderThan(context, days)
-                                        val msg = if (deleted > 0) {
-                                            "تم حذف $deleted تسجيل(ات) قديمة غير مفضلة"
-                                        } else {
-                                            "لا توجد تسجيلات غير مفضلة أقدم من $days يوماً"
+                            ShellTab.RECORDINGS -> {
+                                RecordingsScreen(
+                                    recordings = allRecordings,
+                                    onSelectRecording = { recording ->
+                                        selectedRecordingId = recording.id
+                                    },
+                                    onToggleStar = { recording ->
+                                        coroutineScope.launch {
+                                            repository.toggleStar(recording.id)
                                         }
-                                        snackbarHostState.showSnackbar(msg)
+                                    },
+                                    onDeleteSelected = { ids ->
+                                        coroutineScope.launch {
+                                            val deleted = repository.deleteByIds(ids)
+                                            if (selectedRecordingId in ids) {
+                                                selectedRecordingId = null
+                                            }
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(
+                                                    R.string.recordings_snackbar_bulk_deleted,
+                                                    deleted
+                                                )
+                                            )
+                                        }
                                     }
-                                },
-                                onOpenAdb = { pushRoute(ShellRoute.ADB) },
-                                onOpenDiagnostics = { pushRoute(ShellRoute.DIAGNOSTICS) },
-                                onOpenPermissions = { pushRoute(ShellRoute.PERMISSIONS) },
-                                onOpenCallEvents = { pushRoute(ShellRoute.CALL_EVENTS) },
-                                onOpenLogs = { pushRoute(ShellRoute.LOGS) }
-                            )
+                                )
+                            }
+
+                            ShellTab.SETTINGS -> {
+                                SettingsScreen(
+                                    appLockEnabled = appLockEnabled,
+                                    onAppLockChanged = { enabled ->
+                                        AppSettings.appLockEnabled = enabled
+                                        appLockEnabled = enabled
+                                        if (enabled) {
+                                            AppLock.markUnlocked()
+                                        }
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(
+                                                    if (enabled) R.string.settings_snackbar_lock_on
+                                                    else R.string.settings_snackbar_lock_off
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onPurgeOldNow = { days ->
+                                        coroutineScope.launch {
+                                            val deleted = repository.purgeOlderThan(context, days)
+                                            val msg = if (deleted > 0) {
+                                                context.getString(R.string.settings_snackbar_purged, deleted)
+                                            } else {
+                                                context.getString(R.string.settings_snackbar_purge_none, days)
+                                            }
+                                            snackbarHostState.showSnackbar(msg)
+                                        }
+                                    },
+                                    onOpenAdb = { pushRoute(ShellRoute.ADB) },
+                                    onOpenDiagnostics = { pushRoute(ShellRoute.DIAGNOSTICS) },
+                                    onOpenPermissions = { pushRoute(ShellRoute.PERMISSIONS) },
+                                    onOpenCallEvents = { pushRoute(ShellRoute.CALL_EVENTS) },
+                                    onOpenLogs = { pushRoute(ShellRoute.LOGS) }
+                                )
+                            }
                         }
                     }
                 }
@@ -391,7 +416,9 @@ fun AppShell(
                 coroutineScope.launch {
                     repository.deleteByIds(listOf(target.id))
                     selectedRecordingId = null
-                    snackbarHostState.showSnackbar("تم حذف التسجيل نهائياً")
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.recordings_snackbar_single_deleted)
+                    )
                 }
             },
             onDismiss = {

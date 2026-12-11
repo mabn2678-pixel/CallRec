@@ -1,93 +1,288 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CallRec</string>
-    <string name="app_subtitle">تسجيل المكالمات الشخصي • محلي بالكامل</string>
-    <string name="privacy_badge_local">محلي 100% • بدون شيزوكو أو تتبع</string>
+    <string name="app_subtitle">Personal Call Recorder • 100% Local</string>
+    <string name="privacy_badge_local">100% Local • No Shizuku or Tracking</string>
     <string name="device_target_badge">Samsung Galaxy S20 FE • Android 13 (API 33)</string>
 
-    <!-- التنقل العام -->
-    <string name="cd_navigate_back">رجوع</string>
-    <string name="nav_permissions_title">الصلاحيات والبطارية</string>
-    <string name="nav_diagnostics_title">التشخيص والسجلات</string>
-    <string name="action_open_permissions">الصلاحيات</string>
+    <!-- Bottom Navigation & General -->
+    <string name="tab_home">Home</string>
+    <string name="tab_recordings">Recordings</string>
+    <string name="tab_settings">Settings</string>
+    <string name="cd_navigate_back">Back</string>
+    <string name="press_back_again_to_exit">Press back again to exit</string>
+    <string name="nav_permissions_title">Permissions &amp; Battery</string>
+    <string name="nav_diagnostics_title">Diagnostics &amp; Logs</string>
+    <string name="action_open_permissions">Permissions</string>
 
-    <!-- شاشة الصلاحيات -->
-    <string name="permissions_summary_ready">جميع الصلاحيات الأساسية ممنوحة وجاهزة للعمل</string>
-    <string name="permissions_summary_missing">توجد صلاحيات ناقصة مطلوبة لعمل التسجيل بدقة</string>
-    <string name="permissions_count_format">%1$d من %2$d ممنوحة</string>
-    <string name="permissions_action_request_all">طلب كل الناقص</string>
-    <string name="permissions_action_battery">استثناء من توفير البطارية</string>
-    <string name="permissions_action_open_settings">فتح إعدادات التطبيق</string>
-    <string name="permissions_action_grant">منح</string>
-    <string name="permissions_status_granted">ممنوحة</string>
-    <string name="permissions_status_missing">ناقصة</string>
-    <string name="permissions_status_not_required">غير مطلوبة لهذا الإصدار</string>
-    <string name="permissions_battery_title">استثناء تحسين البطارية</string>
-    <string name="permissions_battery_desc">يمنع النظام من إيقاف خدمة تسجيل المكالمات أثناء عملها في الخلفية.</string>
-    <string name="permissions_battery_exempt">مستثنى وجاهز</string>
-    <string name="permissions_battery_restricted">مقيّد بالتوفير</string>
-    <string name="permissions_all_already_granted">جميع الصلاحيات المطلوبة ممنوحة بالفعل</string>
-    <string name="permissions_snackbar_granted">تم منح صلاحية: %1$s</string>
-    <string name="permissions_snackbar_denied">تم رفض صلاحية: %1$s — يمكنك تفعيلها من إعدادات التطبيق</string>
-    <string name="permissions_snackbar_batch_result">تم تحديث الصلاحيات (%1$d ممنوحة، %2$d مرفوضة)</string>
+    <!-- Biometric Lock & Auto-lock -->
+    <string name="lock_prompt_title">Unlock CallRec</string>
+    <string name="lock_prompt_subtitle">Authenticate with biometrics or device lock to access your recordings</string>
+    <string name="lock_screen_subtitle">Biometric lock active — your recordings stay encrypted and 100% local</string>
+    <string name="lock_screen_unlock_button">Unlock with Biometrics</string>
+    <string name="lock_screen_cd_locked">App locked</string>
+    <string name="lock_err_no_activity">Unable to locate host activity for biometric authentication.</string>
+    <string name="lock_err_none_enrolled">No biometric or screen lock enrolled on this device. Enable a device lock in system settings first.</string>
+    <string name="lock_err_no_hardware">This device does not support the required biometric or device lock hardware.</string>
+    <string name="lock_err_hw_unavailable">Biometric sensor is temporarily unavailable. Please try again in a moment.</string>
+    <string name="lock_err_canceled">Authentication canceled. Tap Unlock with Biometrics to try again.</string>
+    <string name="lock_err_lockout">Too many failed attempts — wait 30 seconds or use device credential.</string>
+    <string name="lock_err_lockout_permanent">Biometric sensor temporarily locked — use your device PIN or pattern.</string>
+    <string name="lock_err_generic">Biometric authentication failed (code=%1$d).</string>
+    <string name="lock_err_prompt_failed">Could not open biometric prompt: %1$s</string>
 
-    <!-- شاشة التشخيص والسجلات -->
-    <string name="section_system_readiness">جاهزية البنية الأساسية</string>
-    <string name="section_exit_reasons">آخر أسباب إغلاق العملية (API 30+)</string>
-    <string name="section_live_logs">سجل الأحداث المباشر (app.log)</string>
+    <!-- Home Tab -->
+    <string name="home_status_ready_title">Ready to Record — Shell Service Active</string>
+    <string name="home_status_connecting_title">Connecting…</string>
+    <string name="home_status_needs_action_title">Action Required</string>
+    <string name="home_status_ready_offline_desc">Recording works reliably even when Wi-Fi is turned off.</string>
+    <string name="home_status_action_permissions">Open Permissions</string>
+    <string name="home_status_action_adb">Open Shell Service (ADB) Setup</string>
+    <string name="home_stat_recordings_label">Recordings</string>
+    <string name="home_stat_recordings_unit">calls</string>
+    <string name="home_stat_storage_label">Storage Used</string>
+    <string name="home_stat_storage_unit">MB</string>
+    <string name="home_auto_record_title">Auto Record Calls</string>
+    <string name="home_auto_record_on">Enabled — automatically records and encrypts every call</string>
+    <string name="home_auto_record_off">Currently paused</string>
+    <string name="home_latest_recordings">Latest 5 Recordings</string>
+    <string name="home_view_all">View All</string>
+    <string name="home_empty_title">No recordings yet</string>
+    <string name="home_empty_subtitle">Your 5 most recent locally encrypted call recordings will appear here automatically.</string>
 
-    <string name="metric_log_size_title">حجم السجل النشط</string>
-    <string name="metric_log_limit_subtitle">تدوير تلقائي عند 1 ميجابايت</string>
-    <string name="metric_log_entries_title">عدد الأسطر المسجلة</string>
-    <string name="metric_backup_active">نسخة app.log.1 موجودة</string>
-    <string name="metric_backup_none">لا توجد نسخة مدوّرة بعد</string>
+    <!-- Recordings Screen & Item -->
+    <string name="filter_all">All</string>
+    <string name="filter_incoming">Incoming</string>
+    <string name="filter_outgoing">Outgoing</string>
+    <string name="filter_starred">Starred</string>
+    <string name="recordings_search_placeholder">Search by name or number…</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="recordings_selected_count">%1$d selected</string>
+    <string name="cd_cancel_selection">Cancel selection</string>
+    <string name="cd_select_all">Select all</string>
+    <string name="recordings_delete_selected">Delete Selected</string>
+    <string name="recordings_empty_title">No saved recordings yet</string>
+    <string name="recordings_empty_subtitle">Every recorded call is encrypted locally with AndroidKeyStore and appears here right away.</string>
+    <string name="recordings_no_results_title">No matching results</string>
+    <string name="recordings_no_results_subtitle">Try adjusting your search query or selecting another filter.</string>
+    <string name="recordings_bulk_delete_title">Delete %1$d recording(s)?</string>
+    <string name="recordings_bulk_delete_body">The selected encrypted audio files and their entries will be permanently removed from this device.</string>
+    <string name="recordings_bulk_delete_confirm">Delete Permanently</string>
+    <string name="recordings_snackbar_bulk_deleted">Permanently deleted %1$d recording(s)</string>
+    <string name="recordings_snackbar_single_deleted">Recording permanently deleted</string>
+    <string name="recording_unknown_call">Unknown Call</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_star_add">Add to starred</string>
+    <string name="cd_star_remove">Remove from starred</string>
+    <string name="call_dir_incoming">Incoming</string>
+    <string name="call_dir_outgoing">Outgoing</string>
+    <string name="call_dir_unknown">Call</string>
 
-    <string name="filter_all">الكل</string>
-    <string name="filter_info">معلومات</string>
-    <string name="filter_warn">تحذيرات</string>
-    <string name="filter_error">أخطاء</string>
+    <!-- Player Bottom Sheet -->
+    <string name="player_preparing">Decrypting recording and preparing player…</string>
+    <string name="player_decrypt_failed">Unable to decrypt recording for playback (%1$s).</string>
+    <string name="player_playback_failed">Unable to play audio file (%1$s).</string>
+    <string name="player_waveform_playing">Playing encrypted audio</string>
+    <string name="player_waveform_paused">Paused</string>
+    <string name="cd_rewind_10">Rewind 10 seconds</string>
+    <string name="cd_forward_10">Forward 10 seconds</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="player_export_button">Export Recording</string>
+    <string name="player_exporting">Exporting…</string>
+    <string name="player_export_success">Exported successfully</string>
+    <string name="player_export_failed">Failed to export recording</string>
+    <string name="player_delete_button">Delete</string>
+    <string name="player_delete_dialog_title">Delete recording permanently?</string>
+    <string name="player_delete_dialog_body">This will permanently remove the encrypted audio file and its database record. This action cannot be undone.</string>
 
-    <string name="action_refresh">تحديث</string>
-    <string name="action_copy_logs">نسخ السجل</string>
-    <string name="action_clear_logs">مسح السجل</string>
-    <string name="action_test_info">اختبار معلومة</string>
-    <string name="action_test_warn">اختبار تحذير</string>
-    <string name="action_test_error">اختبار خطأ</string>
+    <!-- Settings Screen -->
+    <string name="settings_section_appearance">Appearance &amp; Language</string>
+    <string name="settings_theme_mode_title">Theme Mode</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">AMOLED Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_accent_color_title">Accent Color</string>
+    <string name="accent_emerald">Emerald</string>
+    <string name="accent_royal_blue">Royal Blue</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_amber">Amber</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_arabic">العربية</string>
+    <string name="settings_lang_english">English</string>
 
-    <string name="dialog_clear_title">تأكيد مسح السجل</string>
-    <string name="dialog_clear_body">سيتم حذف محتويات app.log و app.log.1 نهائياً من التخزين الداخلي للتطبيق. هل تريد المتابعة؟</string>
-    <string name="dialog_confirm_clear">مسح نهائي</string>
-    <string name="dialog_cancel">إلغاء</string>
+    <string name="settings_section_recording">Recording</string>
+    <string name="settings_auto_record_title">Automatic Call Recording</string>
+    <string name="settings_auto_record_subtitle">Start and stop recording automatically for every incoming or outgoing call</string>
+    <string name="settings_audio_quality">Audio Quality</string>
+    <string name="settings_auto_delete_title">Auto-Delete (Starred recordings are kept)</string>
+    <string name="settings_retention_none">Off</string>
+    <string name="settings_retention_7d">7 days</string>
+    <string name="settings_retention_30d">30 days</string>
+    <string name="settings_retention_90d">90 days</string>
+    <string name="settings_purge_now">Clean Old Recordings Now</string>
+    <string name="settings_snackbar_purged">Deleted %1$d old unstarred recording(s)</string>
+    <string name="settings_snackbar_purge_none">No unstarred recordings older than %1$d days</string>
 
-    <string name="empty_exit_reasons">لم يسجل النظام أي عمليات إغلاق سابقة لهذا التطبيق حتى الآن.</string>
-    <string name="empty_logs_title">ملف السجل فارغ حالياً</string>
-    <string name="empty_logs_subtitle">اضغط على أحد أزرار الاختبار بالأعلى لتسجيل حدث فوري والتأكد من عمل AppLogger.</string>
+    <string name="settings_section_privacy">Privacy &amp; Security</string>
+    <string name="settings_app_lock_title">Biometric App Lock</string>
+    <string name="settings_app_lock_subtitle">Require biometrics or device lock when opening CallRec</string>
+    <string name="settings_snackbar_lock_on">Biometric app lock enabled</string>
+    <string name="settings_snackbar_lock_off">App lock disabled</string>
+    <string name="settings_auto_lock_timeout_title">Auto-Lock Timeout</string>
+    <string name="settings_auto_lock_immediate">Immediate on exit</string>
+    <string name="settings_auto_lock_30s">30 seconds</string>
+    <string name="settings_auto_lock_1m">1 minute</string>
+    <string name="settings_allow_screenshots_title">Allow Screenshots</string>
+    <string name="settings_allow_screenshots_subtitle">Disabled by default to enforce FLAG_SECURE screen protection</string>
 
-    <string name="snackbar_logs_copied">تم نسخ السجل بالكامل إلى الحافظة</string>
-    <string name="snackbar_logs_cleared">تم مسح ملفات السجل بنجاح</string>
-    <string name="snackbar_logs_refreshed">تم تحديث السجلات</string>
-    <string name="snackbar_test_logged">تم تسجيل حدث اختباري جديد في app.log</string>
+    <string name="settings_section_advanced">Advanced</string>
+    <string name="settings_nav_adb_title">Shell Service &amp; ADB Setup</string>
+    <string name="settings_nav_adb_subtitle">Local pairing, manual port, and UID 2000 shell daemon</string>
+    <string name="settings_nav_diagnostics_title">Diagnostics</string>
+    <string name="settings_nav_diagnostics_subtitle">Permissions, Shell Binder, battery, and 10-second audio test</string>
+    <string name="settings_nav_permissions_title">Permissions</string>
+    <string name="settings_nav_permissions_subtitle">Grant call, microphone, call log, and battery exemptions</string>
+    <string name="settings_nav_call_events_title">Call Events</string>
+    <string name="settings_nav_call_events_subtitle">Live PHONE_STATE transitions and recent capture events</string>
+    <string name="settings_nav_logs_title">Application Logs</string>
+    <string name="settings_nav_logs_subtitle">View, copy, and clear the internal redacted app.log</string>
 
+    <!-- ADB Screen -->
+    <string name="adb_screen_title">Shell Service &amp; ADB Setup</string>
+    <string name="adb_status_connected_title">Shell Service Active</string>
+    <string name="adb_status_connected_desc">Ready to record — you can safely turn off Wi-Fi now.</string>
+    <string name="adb_status_connecting_title">Connecting &amp; Launching Shell Service…</string>
+    <string name="adb_status_disconnected_title">Shell Service Not Connected</string>
+    <string name="adb_guide_title">One-Time Setup Steps (After Reboot)</string>
+    <string name="adb_guide_step_1">1. Open Developer Options → Wireless Debugging and enable it.</string>
+    <string name="adb_guide_step_2">2. Tap «Pair with Code» below so the pairing notification stays in your shade.</string>
+    <string name="adb_guide_step_3">3. Open «Pair device with pairing code», pull down the notification shade, and enter the 6-digit code.</string>
+    <string name="adb_guide_step_4">4. Once paired, tap «Connect Now» — once connected, you can disable Wi-Fi freely.</string>
+    <string name="adb_actions_title">Quick Actions</string>
+    <string name="adb_action_pair_code">Pair with Code</string>
+    <string name="adb_action_connect_now">Connect Now</string>
+    <string name="adb_action_copy_diag">Copy Diagnostics</string>
+    <string name="adb_manual_port_title">Manual Port (Fallback)</string>
+    <string name="adb_manual_port_desc">Enter the port shown in Wireless Debugging if mDNS discovery fails.</string>
+    <string name="adb_manual_port_label">Port Number</string>
+    <string name="adb_manual_port_placeholder">e.g. 37319</string>
+    <string name="adb_action_apply">Apply</string>
+    <string name="adb_action_clear">Clear</string>
+    <string name="adb_recent_attempts_title">Recent Attempts</string>
+    <string name="adb_recent_attempts_empty">No connection attempts recorded in this session yet.</string>
+    <string name="adb_snackbar_pair_notif">Pairing notification sent — pull down the shade and enter the 6-digit code</string>
+    <string name="adb_snackbar_connect_started">Starting local ADB connection and launching shell service…</string>
+    <string name="adb_snackbar_diag_copied">Diagnostic report copied (no keys or codes included)</string>
+    <string name="adb_snackbar_invalid_port">Enter a valid port between 1 and 65535</string>
+    <string name="adb_snackbar_port_applied">Port %1$d applied — connecting…</string>
+    <string name="adb_snackbar_port_cleared">Manual port cleared</string>
+
+    <!-- Diagnostics Screen -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_cd_refresh">Refresh diagnostics</string>
+    <string name="diag_permissions_title">Permissions Status</string>
+    <string name="diag_badge_complete">Complete</string>
+    <string name="diag_badge_missing">Missing (%1$d)</string>
+    <string name="diag_permissions_ok">All call, microphone, and call log permissions are granted.</string>
+    <string name="diag_permissions_missing">Missing permissions: %1$s</string>
+    <string name="diag_action_review_perms">Review Permissions</string>
+    <string name="diag_action_grant_perms">Grant Missing Permissions</string>
+    <string name="diag_shell_title">ShellBinderBridge Status</string>
+    <string name="diag_badge_alive">Alive &amp; Connected</string>
+    <string name="diag_badge_stopped">Stopped</string>
+    <string name="diag_action_manage_adb">Manage ADB Setup</string>
+    <string name="diag_action_start_adb">Start via ADB Setup</string>
+    <string name="diag_battery_title">Battery Optimization Exemption</string>
+    <string name="diag_badge_exempt">Exempt</string>
+    <string name="diag_badge_restricted">Restricted</string>
+    <string name="diag_battery_ok">CallRec is exempted from battery restrictions and runs reliably in the background.</string>
+    <string name="diag_battery_restricted">System power saving may interrupt long calls. Granting exemption is recommended.</string>
+    <string name="diag_action_request_battery">Request Exemption Now</string>
+    <string name="diag_self_test_title">10-Second Audio Self-Test</string>
+    <string name="diag_self_test_desc">Verifies shell service response, audio level, and real M4A file output.</string>
+    <string name="diag_exit_reasons_empty">No abnormal process exits have been recorded by the system.</string>
+
+    <!-- Call Events Screen -->
+    <string name="call_events_title">Call Events</string>
+    <string name="call_events_refreshed">Call events refreshed</string>
+    <string name="call_events_cleared">Call events cleared</string>
+    <string name="call_events_empty_title">No call events recorded yet</string>
+    <string name="call_events_empty_subtitle">Live ringing, offhook, idle, and save events (last 100) appear here.</string>
+
+    <!-- Permissions Screen -->
+    <string name="permissions_summary_ready">All essential permissions are granted and ready</string>
+    <string name="permissions_summary_missing">Some required permissions are missing for accurate recording</string>
+    <string name="permissions_count_format">%1$d of %2$d granted</string>
+    <string name="permissions_action_request_all">Request All Missing</string>
+    <string name="permissions_action_battery">Battery Exemption</string>
+    <string name="permissions_action_open_settings">App Settings</string>
+    <string name="permissions_action_grant">Grant</string>
+    <string name="permissions_status_granted">Granted</string>
+    <string name="permissions_status_missing">Missing</string>
+    <string name="permissions_status_not_required">Not required on this version</string>
+    <string name="permissions_battery_title">Battery Optimization Exemption</string>
+    <string name="permissions_battery_desc">Prevents Android from terminating the recording service in the background.</string>
+    <string name="permissions_battery_exempt">Exempt &amp; Ready</string>
+    <string name="permissions_battery_restricted">Restricted</string>
+    <string name="permissions_all_already_granted">All required permissions are already granted</string>
+    <string name="permissions_snackbar_granted">Permission granted: %1$s</string>
+    <string name="permissions_snackbar_denied">Permission denied: %1$s — you can enable it in App Settings</string>
+    <string name="permissions_snackbar_batch_result">Permissions updated (%1$d granted, %2$d denied)</string>
+
+    <!-- Log Screen -->
+    <string name="log_screen_title">Application Logs</string>
+    <string name="log_active_file_info">Active file: app.log (%1$s • 1 MB rotation • auto-redacted)</string>
+    <string name="log_empty_message">Log file is currently empty.</string>
+    <string name="log_clear_dialog_title">Clear application logs?</string>
+    <string name="log_clear_dialog_body">This permanently removes app.log and app.log.1 from internal storage.</string>
+    <string name="section_system_readiness">Core Infrastructure</string>
+    <string name="section_exit_reasons">Recent Process Exit Reasons (API 30+)</string>
+    <string name="section_live_logs">Live Event Log (app.log)</string>
+    <string name="metric_log_size_title">Active Log Size</string>
+    <string name="metric_log_limit_subtitle">Auto-rotates at 1 MB</string>
+    <string name="metric_log_entries_title">Recorded Lines</string>
+    <string name="metric_backup_active">app.log.1 backup exists</string>
+    <string name="metric_backup_none">No rotated backup yet</string>
+    <string name="filter_info">Info</string>
+    <string name="filter_warn">Warnings</string>
+    <string name="filter_error">Errors</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_copy_logs">Copy</string>
+    <string name="action_clear_logs">Clear</string>
+    <string name="action_test_info">Test Info</string>
+    <string name="action_test_warn">Test Warn</string>
+    <string name="action_test_error">Test Error</string>
+    <string name="dialog_clear_title">Confirm Clear Logs</string>
+    <string name="dialog_clear_body">This will permanently delete app.log and app.log.1 from internal storage. Continue?</string>
+    <string name="dialog_confirm_clear">Clear</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="empty_exit_reasons">No previous process exit reasons recorded yet.</string>
+    <string name="empty_logs_title">Log file is empty</string>
+    <string name="empty_logs_subtitle">Tap any test button above to log an event.</string>
+    <string name="snackbar_logs_copied">Full log copied to clipboard</string>
+    <string name="snackbar_logs_cleared">Logs cleared successfully</string>
+    <string name="snackbar_logs_refreshed">Logs refreshed</string>
+    <string name="snackbar_test_logged">Test entry written to app.log</string>
     <string name="module_logger_title">AppLogger &amp; CrashLogger</string>
-    <string name="module_logger_status">نشط ومُثبّت</string>
+    <string name="module_logger_status">Active &amp; Installed</string>
     <string name="module_binder_title">AIDL / Shell Binder</string>
-    <string name="module_binder_status">مُفعّل وجاهز</string>
-    <string name="module_adb_title">Wireless ADB المحلي</string>
-    <string name="module_adb_status">libadb 3.1.1 جاهز</string>
+    <string name="module_binder_status">Enabled &amp; Ready</string>
+    <string name="module_adb_title">Local Wireless ADB</string>
+    <string name="module_adb_status">libadb 3.1.1 Ready</string>
     <string name="module_storage_title">Room + Media3 + Biometric</string>
-    <string name="module_storage_status">الاعتماديات جاهزة</string>
-
-    <string name="cd_refresh_logs">تحديث سجل الأحداث</string>
-    <string name="cd_copy_logs">نسخ محتوى السجل</string>
-    <string name="cd_clear_logs">مسح سجل الأحداث</string>
-    <string name="cd_shield_logo">شعار الخصوصية لتطبيق CallRec</string>
-
-    <!-- اختبار التسجيل الذاتي المؤقت -->
-    <string name="section_self_test">اختبار تسجيل الصوتين (10 ثوانٍ)</string>
-    <string name="action_run_self_test">اختبار تسجيل 10 ثوانٍ</string>
-    <string name="action_self_test_running">جاري التسجيل (10 ثوانٍ)...</string>
-    <string name="action_reconnect_now">اتصل دلوقتي</string>
-    <string name="action_show_pairing_notif">إشعار كود الاقتران</string>
-    <string name="shell_status_connected">خدمة الشيل متصلة وجاهزة (تقدر تقفل الواي فاي)</string>
-    <string name="shell_status_disconnected">خدمة الشيل غير متصلة حالياً</string>
+    <string name="module_storage_status">Dependencies Ready</string>
+    <string name="cd_refresh_logs">Refresh logs</string>
+    <string name="cd_copy_logs">Copy logs</string>
+    <string name="cd_clear_logs">Clear logs</string>
+    <string name="cd_shield_logo">CallRec privacy shield logo</string>
+    <string name="section_self_test">10-Second Audio Self-Test</string>
+    <string name="action_run_self_test">Run 10s Test Recording</string>
+    <string name="action_self_test_running">Recording (10s)…</string>
+    <string name="action_reconnect_now">Connect Now</string>
+    <string name="action_show_pairing_notif">Pairing Code Notification</string>
+    <string name="shell_status_connected">Shell service active &amp; ready (Wi-Fi can be off)</string>
+    <string name="shell_status_disconnected">Shell service is currently disconnected</string>
 </resources>

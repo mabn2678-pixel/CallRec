@@ -2,6 +2,7 @@
 package com.mohammed.callrec.adb
 
 import android.content.Context
+import android.system.Os
 import com.mohammed.callrec.log.AppLogger
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
@@ -103,6 +104,7 @@ object AdbIdentity {
         if (!keyFile.exists() || !certFile.exists()) return null
 
         return runCatching {
+            enforceOwnerOnlyPermissions(keyFile)
             val keyPem = keyFile.readText(StandardCharsets.UTF_8)
             val certPem = certFile.readText(StandardCharsets.UTF_8)
 
@@ -207,10 +209,7 @@ object AdbIdentity {
         val tempFile = File(parent, "${target.name}.tmp")
         tempFile.writeText(content, StandardCharsets.UTF_8)
         if (privateOnly) {
-            tempFile.setReadable(false, false)
-            tempFile.setReadable(true, true)
-            tempFile.setWritable(false, false)
-            tempFile.setWritable(true, true)
+            enforceOwnerOnlyPermissions(tempFile)
         }
         if (target.exists()) {
             target.delete()
@@ -220,10 +219,19 @@ object AdbIdentity {
             tempFile.delete()
         }
         if (privateOnly) {
-            target.setReadable(false, false)
-            target.setReadable(true, true)
-            target.setWritable(false, false)
-            target.setWritable(true, true)
+            enforceOwnerOnlyPermissions(target)
+        }
+    }
+
+    private fun enforceOwnerOnlyPermissions(file: File) {
+        if (!file.exists()) return
+        runCatching { Os.chmod(file.absolutePath, 0x180) } // 0600
+        runCatching {
+            file.setReadable(false, false)
+            file.setReadable(true, true)
+            file.setWritable(false, false)
+            file.setWritable(true, true)
+            file.setExecutable(false, false)
         }
     }
 

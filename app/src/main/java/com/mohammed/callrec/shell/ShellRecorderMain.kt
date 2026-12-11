@@ -22,6 +22,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.exitProcess
 
 /**
@@ -67,6 +68,9 @@ object ShellRecorderMain {
     private var activeAppDeathRecipient: IBinder.DeathRecipient? = null
 
     private val rebirthWatcherRunning = AtomicBoolean(false)
+    private val allowedAppUid = AtomicInteger(-1)
+
+    private const val MODE_OWNER_RW = 0x180 // 0600
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -85,8 +89,17 @@ object ShellRecorderMain {
         val systemContext = obtainSystemContext()
         log("Obtained systemContext=${systemContext != null}")
 
+        val resolvedUid = resolveTargetAppUid(systemContext)
+        if (resolvedUid > 0) {
+            allowedAppUid.set(resolvedUid)
+            log("Resolved allowedAppUid=$resolvedUid for $TARGET_PACKAGE")
+        } else {
+            log("allowedAppUid pending ShellBinderProvider handshake")
+        }
+
         val recorderService = RecorderUserService(
             appContext = systemContext,
+            allowedUidProvider = { allowedAppUid.get() },
             logSink = ::log
         )
 
@@ -100,9 +113,45 @@ object ShellRecorderMain {
         Looper.loop()
     }
 
+    private fun resolveTargetAppUid(systemContext: Context?): Int {
+        if (systemContext != null) {
+            val fromPm = runCatching {
+                @Suppress("DEPRECATION")
+                systemContext.packageManager.getPackageUid(TARGET_PACKAGE, 0)
+            }.getOrDefault(-1)
+            if (fromPm > 0) return fromPm
+        }
+
+        return runCatching {
+            val process = ProcessBuilder("pm", "list", "packages", "-U", TARGET_PACKAGE)
+                .redirectErrorStream(true)
+                .start()
+            val output = process.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            process.waitFor()
+            val line = output.lines().firstOrNull { it.contains("package:$TARGET_PACKAGE") } ?: return@runCatching -1
+            val uidMatch = Regex("uid:(\\d+)").find(line) ?: return@runCatching -1
+            uidMatch.groupValues[1].toIntOrNull() ?: -1
+        }.getOrDefault(-1)
+    }
+
+    private fun updateAllowedUidFromReply(reply: Bundle?) {
+        val reportedUid = reply?.getInt(ShellBinderProvider.KEY_APP_UID, -1) ?: -1
+        if (reportedUid > 0) {
+            val previous = allowedAppUid.getAndSet(reportedUid)
+            if (previous != reportedUid) {
+                log("Updated allowedAppUid=$reportedUid from ShellBinderProvider reply")
+            }
+        }
+    }
+
+    private fun enforceOwnerOnlyPermissions(path: String) {
+        runCatching { Os.chmod(path, MODE_OWNER_RW) }
+    }
+
     private fun acquireSingleInstanceLock(): Boolean {
         return try {
             val raf = RandomAccessFile(LOCK_FILE_PATH, "rw")
+            enforceOwnerOnlyPermissions(LOCK_FILE_PATH)
             val lock = raf.channel.tryLock()
             if (lock == null) {
                 runCatching { raf.close() }
@@ -114,6 +163,7 @@ object ShellRecorderMain {
                     raf.setLength(0L)
                     raf.writeBytes("${Process.myPid()}\n")
                 }
+                enforceOwnerOnlyPermissions(LOCK_FILE_PATH)
                 true
             }
         } catch (_: OverlappingFileLockException) {
@@ -151,6 +201,7 @@ object ShellRecorderMain {
                     val ok = reply?.getBoolean(ShellBinderProvider.KEY_OK, false) == true
                     if (ok) {
                         delivered = true
+                        updateAllowedUidFromReply(reply)
                         log("Initial binder push succeeded on attempt ${attempt + 1}")
                         val appToken = reply?.getBinder(ShellBinderProvider.KEY_APP_TOKEN)
                         watchAppTokenDeath(appToken, serviceBinder)
@@ -228,6 +279,7 @@ object ShellRecorderMain {
                             val reply = pushBinderOnce(serviceBinder)
                             val ok = reply?.getBoolean(ShellBinderProvider.KEY_OK, false) == true
                             if (ok) {
+                                updateAllowedUidFromReply(reply)
                                 log("Auto-rebind succeeded for $TARGET_PACKAGE (pid=$pid)")
                                 val newToken = reply?.getBinder(ShellBinderProvider.KEY_APP_TOKEN)
                                 rebirthWatcherRunning.set(false)
@@ -458,6 +510,7 @@ object ShellRecorderMain {
                         fos.flush()
                     }
                 }
+                enforceOwnerOnlyPermissions(LOG_FILE_PATH)
             }
         }
     }

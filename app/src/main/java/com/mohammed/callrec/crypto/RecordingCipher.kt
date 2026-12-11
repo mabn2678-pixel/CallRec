@@ -10,9 +10,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.KeyStore
 import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -36,7 +38,8 @@ object RecordingCipher {
     private const val GCM_IV_LENGTH_BYTES = 12
     private const val GCM_TAG_LENGTH_BITS = 128
     private const val STREAM_BUFFER_BYTES = 64 * 1024
-    private const val DECRYPTED_TEMP_DIR = "decrypted_recordings"
+    internal const val DECRYPTED_TEMP_DIR = "decrypted_tmp"
+    private const val LEGACY_DECRYPTED_TEMP_DIR = "decrypted_recordings"
 
     private val keyLock = Any()
 
@@ -56,6 +59,70 @@ object RecordingCipher {
     fun decryptToTemp(encrypted: File, cacheDir: File): File {
         val secretKey = getOrCreateKey()
         return decryptToTempWithKey(encrypted = encrypted, cacheDir = cacheDir, secretKey = secretKey)
+    }
+
+    /**
+     * Opens a streaming [CipherInputStream] over [encrypted] without writing any plaintext
+     * temporary file to disk. Caller MUST close the returned stream.
+     */
+    fun openDecryptedInputStream(encrypted: File): InputStream {
+        val secretKey = getOrCreateKey()
+        return openDecryptedInputStreamWithKey(encrypted = encrypted, secretKey = secretKey)
+    }
+
+    /**
+     * Securely wipes and removes all leftover decrypted temporary files inside
+     * `<cacheDir>/decrypted_tmp` (and legacy `decrypted_recordings`), called automatically
+     * on app startup in `CallRecApp.onCreate()`.
+     */
+    fun clearDecryptedTempDir(cacheDir: File) {
+        listOf(
+            File(cacheDir, DECRYPTED_TEMP_DIR),
+            File(cacheDir, LEGACY_DECRYPTED_TEMP_DIR)
+        ).forEach { dir ->
+            if (!dir.exists()) return@forEach
+            dir.listFiles()?.forEach { child ->
+                if (child.isFile) {
+                    secureDeleteTemp(child)
+                } else {
+                    runCatching { child.deleteRecursively() }
+                }
+            }
+            runCatching { dir.delete() }
+        }
+    }
+
+    internal fun openDecryptedInputStreamWithKey(
+        encrypted: File,
+        secretKey: SecretKey
+    ): InputStream {
+        if (!encrypted.exists() || !encrypted.isFile) {
+            throw IOException("الملف المشفر غير موجود: ${encrypted.name}")
+        }
+        val minValidSize = GCM_IV_LENGTH_BYTES + (GCM_TAG_LENGTH_BITS / 8)
+        if (encrypted.length() < minValidSize) {
+            throw IOException("الملف المشفر قصير جداً أو تالف: ${encrypted.name}")
+        }
+
+        val input = BufferedInputStream(FileInputStream(encrypted), STREAM_BUFFER_BYTES)
+        return try {
+            val iv = ByteArray(GCM_IV_LENGTH_BYTES)
+            var ivOffset = 0
+            while (ivOffset < GCM_IV_LENGTH_BYTES) {
+                val read = input.read(iv, ivOffset, GCM_IV_LENGTH_BYTES - ivOffset)
+                if (read < 0) {
+                    throw IOException("نهاية غير متوقعة أثناء قراءة الترويسة المشفرة")
+                }
+                ivOffset += read
+            }
+
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+            CipherInputStream(input, cipher)
+        } catch (error: Exception) {
+            runCatching { input.close() }
+            throw error
+        }
     }
 
     /**

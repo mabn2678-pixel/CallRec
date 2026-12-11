@@ -2,21 +2,27 @@
 package com.mohammed.callrec.security
 
 import android.app.Activity
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.mohammed.callrec.BuildConfig
+import com.mohammed.callrec.R
 import com.mohammed.callrec.log.AppLogger
 import com.mohammed.callrec.settings.AppSettings
+import com.mohammed.callrec.settings.AutoLockTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * In-memory biometric/device-credential lock state and screenshot-protection controller.
+ * In-memory biometric/device-credential lock state, auto-lock timeout tracker, and
+ * screenshot-protection controller.
  *
  * [unlocked] is intentionally stored ONLY in RAM (never in `rememberSaveable` or
- * `SharedPreferences`) so Android process death always requires re-authentication.
+ * `SharedPreferences`) so Android process death always requires re-authentication, and
+ * [onAppBackgrounded] / [onAppForegrounded] enforce the user's [AutoLockTimeout] on `ON_STOP`.
  */
 object AppLock {
 
@@ -30,12 +36,70 @@ object AppLock {
      */
     val unlocked: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
+    private val backgroundedAtMs = AtomicLong(0L)
+
+    internal var elapsedClockMs: () -> Long = {
+        runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.currentTimeMillis() }
+    }
+
     fun markUnlocked() {
+        backgroundedAtMs.set(0L)
         unlocked.value = true
     }
 
     fun lock() {
+        backgroundedAtMs.set(0L)
         unlocked.value = false
+    }
+
+    /**
+     * Called when the activity receives `ON_STOP` (and is not undergoing a configuration change).
+     * Immediately locks when [AutoLockTimeout.IMMEDIATE] is configured; otherwise records the
+     * timestamp so [onAppForegrounded] locks automatically if the timeout elapsed.
+     */
+    fun onAppBackgrounded() {
+        val lockEnabled = runCatching { AppSettings.appLockEnabled }.getOrDefault(false)
+        if (!lockEnabled) {
+            backgroundedAtMs.set(0L)
+            return
+        }
+        val timeout = runCatching { AppSettings.autoLockTimeout }
+            .getOrDefault(AutoLockTimeout.IMMEDIATE)
+        if (timeout == AutoLockTimeout.IMMEDIATE) {
+            backgroundedAtMs.set(0L)
+            if (unlocked.value) {
+                unlocked.value = false
+                AppLogger.i(TAG, "تم قفل CallRec تلقائياً فور الخروج إلى الخلفية (ON_STOP)")
+            }
+        } else {
+            backgroundedAtMs.set(elapsedClockMs())
+        }
+    }
+
+    /**
+     * Called when the activity returns to the foreground (`ON_START`).
+     * Re-locks immediately if the elapsed background time reached or exceeded [AutoLockTimeout].
+     */
+    fun onAppForegrounded() {
+        val lockEnabled = runCatching { AppSettings.appLockEnabled }.getOrDefault(false)
+        val stoppedAt = backgroundedAtMs.getAndSet(0L)
+        if (!lockEnabled || !unlocked.value || stoppedAt <= 0L) {
+            return
+        }
+        val timeoutMs = runCatching { AppSettings.autoLockTimeout.millis }.getOrDefault(0L)
+        val elapsed = (elapsedClockMs() - stoppedAt).coerceAtLeast(0L)
+        if (elapsed >= timeoutMs) {
+            unlocked.value = false
+            AppLogger.i(TAG, "تم قفل CallRec تلقائياً بعد تجاوز مهلة القفل التلقائي (${elapsed / 1000}s)")
+        }
+    }
+
+    internal fun resetForTesting() {
+        backgroundedAtMs.set(0L)
+        unlocked.value = false
+        elapsedClockMs = {
+            runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.currentTimeMillis() }
+        }
     }
 
     fun authenticate(
@@ -48,15 +112,15 @@ object AppLock {
         if (capability != BiometricManager.BIOMETRIC_SUCCESS) {
             val message = when (capability) {
                 BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
-                    "لا توجد بصمة أو قفل شاشة مفعّل على الجهاز. فعّل قفل الجهاز من إعدادات النظام أولاً."
+                    activity.getString(R.string.lock_err_none_enrolled)
                 BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
-                    "الجهاز لا يدعم التحقق الحيوي أو قفل الجهاز المطلوب."
+                    activity.getString(R.string.lock_err_no_hardware)
                 BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ->
-                    "مستشعر البصمة غير متاح مؤقتاً. حاول مرة أخرى بعد لحظة."
+                    activity.getString(R.string.lock_err_hw_unavailable)
                 else ->
-                    "تعذر بدء التحقق الحيوي على هذا الجهاز (رمز=$capability)."
+                    activity.getString(R.string.lock_err_generic, capability)
             }
-            AppLogger.w(TAG, "تعذر تشغيل BiometricPrompt: $message")
+            AppLogger.w(TAG, "تعذر تشغيل BiometricPrompt (code=$capability)")
             onError(message)
             return
         }
@@ -65,7 +129,7 @@ object AppLock {
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
-                unlocked.value = true
+                markUnlocked()
                 AppLogger.i(TAG, "تم فك قفل CallRec بنجاح عبر التحقق الحيوي/قفل الجهاز")
                 onSuccess()
             }
@@ -76,13 +140,13 @@ object AppLock {
                     BiometricPrompt.ERROR_USER_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
                     BiometricPrompt.ERROR_CANCELED ->
-                        "تم إلغاء التحقق. اضغط «فتح بالبصمة» للمحاولة مرة أخرى."
+                        activity.getString(R.string.lock_err_canceled)
                     BiometricPrompt.ERROR_LOCKOUT ->
-                        "محاولات كثيرة خاطئة — انتظر 30 ثانية أو استخدم قفل الجهاز."
+                        activity.getString(R.string.lock_err_lockout)
                     BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
-                        "تم قفل مستشعر البصمة مؤقتاً — استخدم رمز أو نمط قفل الجهاز."
+                        activity.getString(R.string.lock_err_lockout_permanent)
                     else ->
-                        errString.toString().ifBlank { "فشل التحقق الحيوي ($errorCode)." }
+                        errString.toString().ifBlank { activity.getString(R.string.lock_err_generic, errorCode) }
                 }
                 AppLogger.w(TAG, "فشل/إلغاء التحقق الحيوي (code=$errorCode)")
                 onError(friendly)
@@ -95,16 +159,19 @@ object AppLock {
         }
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("فتح CallRec")
-            .setSubtitle("تحقق بالبصمة أو قفل الجهاز للوصول إلى تسجيلاتك")
+            .setTitle(activity.getString(R.string.lock_prompt_title))
+            .setSubtitle(activity.getString(R.string.lock_prompt_subtitle))
             .setAllowedAuthenticators(ALLOWED_AUTHENTICATORS)
             .build()
 
         runCatching {
             BiometricPrompt(activity, executor, callback).authenticate(promptInfo)
         }.onFailure { error ->
-            val msg = "تعذر عرض نافذة البصمة: ${error.message ?: error.javaClass.simpleName}"
-            AppLogger.e(TAG, msg, error)
+            val msg = activity.getString(
+                R.string.lock_err_prompt_failed,
+                error.message ?: error.javaClass.simpleName
+            )
+            AppLogger.e(TAG, "تعذر عرض نافذة البصمة", error)
             onError(msg)
         }
     }

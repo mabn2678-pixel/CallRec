@@ -53,12 +53,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mohammed.callrec.R
 import com.mohammed.callrec.capture.CaptureBackend
 import com.mohammed.callrec.capture.SelfTestResult
 import com.mohammed.callrec.log.CrashLogger
@@ -123,7 +125,7 @@ fun DiagnosticsScreen(
     }
 
     ScreenScaffold(
-        title = "التشخيص",
+        title = stringResource(R.string.diag_title),
         onBack = onBack,
         actions = {
             IconButton(
@@ -134,7 +136,7 @@ fun DiagnosticsScreen(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
-                    contentDescription = "تحديث التشخيص"
+                    contentDescription = stringResource(R.string.diag_cd_refresh)
                 )
             }
         },
@@ -153,64 +155,74 @@ fun DiagnosticsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1) كارت حالة الصلاحيات
                 item(key = "diag_permissions_card") {
                     val allGranted = appStatus.missingLabels.isEmpty()
                     DiagnosticStatusCard(
                         icon = Icons.Filled.VerifiedUser,
-                        title = "حالة الصلاحيات",
-                        badgeText = if (allGranted) "مكتملة" else "ناقصة (${appStatus.missingLabels.size})",
+                        title = stringResource(R.string.diag_permissions_title),
+                        badgeText = if (allGranted) {
+                            stringResource(R.string.diag_badge_complete)
+                        } else {
+                            stringResource(R.string.diag_badge_missing, appStatus.missingLabels.size)
+                        },
                         isOk = allGranted,
                         body = if (allGranted) {
-                            "جميع صلاحيات المكالمات والميكروفون وسجل المكالمات ممنوحة وجاهزة."
+                            stringResource(R.string.diag_permissions_ok)
                         } else {
-                            "الصلاحيات الناقصة: ${appStatus.missingLabels.joinToString("، ")}"
+                            stringResource(
+                                R.string.diag_permissions_missing,
+                                appStatus.missingLabels.joinToString(", ")
+                            )
                         },
-                        actionLabel = if (allGranted) "مراجعة الصلاحيات" else "منح الصلاحيات الناقصة",
+                        actionLabel = stringResource(
+                            if (allGranted) R.string.diag_action_review_perms
+                            else R.string.diag_action_grant_perms
+                        ),
                         actionTag = "diag_open_permissions_button",
                         onAction = onOpenPermissions
                     )
                 }
 
-                // 2) كارت حالة ShellBinderBridge (حي/متوقف + UID + الوصف)
                 item(key = "diag_shell_binder_card") {
                     val alive = appStatus.shellAlive
-                    val uidText = if (alive && shellUid >= 0) "UID: $shellUid" else "UID: غير متصل"
+                    val uidText = if (alive && shellUid >= 0) "UID: $shellUid" else "UID: --"
                     DiagnosticStatusCard(
                         icon = Icons.Filled.SettingsEthernet,
-                        title = "حالة ShellBinderBridge",
-                        badgeText = if (alive) "حي ومتصل" else "متوقف",
+                        title = stringResource(R.string.diag_shell_title),
+                        badgeText = stringResource(
+                            if (alive) R.string.diag_badge_alive else R.string.diag_badge_stopped
+                        ),
                         isOk = alive,
                         body = buildString {
                             appendLine(uidText)
-                            appendLine("الوصف: ${appStatus.shellDetail.ifBlank { ShellBinderBridge.describe() }}")
-                            append("آخر حدث: $lastBinderEvent")
+                            appendLine(appStatus.shellDetail.ifBlank { ShellBinderBridge.describe() })
+                            append(lastBinderEvent)
                         },
-                        actionLabel = if (alive) "إدارة شاشة ADB" else "تشغيل من شاشة ADB",
+                        actionLabel = stringResource(
+                            if (alive) R.string.diag_action_manage_adb else R.string.diag_action_start_adb
+                        ),
                         actionTag = "diag_open_adb_button",
                         onAction = onOpenAdb
                     )
                 }
 
-                // 3) كارت استثناء البطارية
                 item(key = "diag_battery_card") {
                     DiagnosticStatusCard(
                         icon = Icons.Filled.BatteryChargingFull,
-                        title = "استثناء توفير البطارية",
-                        badgeText = if (batteryIgnored) "مستثنى" else "مقيّد",
+                        title = stringResource(R.string.diag_battery_title),
+                        badgeText = stringResource(
+                            if (batteryIgnored) R.string.diag_badge_exempt else R.string.diag_badge_restricted
+                        ),
                         isOk = batteryIgnored,
-                        body = if (batteryIgnored) {
-                            "التطبيق مستثنى من قيود تحسين البطارية ويعمل بثبات في الخلفية."
-                        } else {
-                            "النظام قد يوقف خدمة التسجيل أثناء المكالمات الطويلة. يُنصح بمنح الاستثناء."
-                        },
-                        actionLabel = if (batteryIgnored) null else "طلب الاستثناء الآن",
+                        body = stringResource(
+                            if (batteryIgnored) R.string.diag_battery_ok else R.string.diag_battery_restricted
+                        ),
+                        actionLabel = if (batteryIgnored) null else stringResource(R.string.diag_action_request_battery),
                         actionTag = "diag_request_battery_button",
                         onAction = { requestIgnoreBatteryOptimization(context) }
                     )
                 }
 
-                // 4) كارت اختبار تسجيل 10 ثوانٍ
                 item(key = "diag_self_test_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -237,12 +249,12 @@ fun DiagnosticsScreen(
                                 )
                                 Column {
                                     Text(
-                                        text = "اختبار تسجيل 10 ثوانٍ",
+                                        text = stringResource(R.string.diag_self_test_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "يتحقق من استجابة خدمة الشيل ومستوى الصوت وكتابة ملف M4A فعلياً.",
+                                        text = stringResource(R.string.diag_self_test_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -274,7 +286,7 @@ fun DiagnosticsScreen(
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "جاري التسجيل (10 ثوانٍ)...")
+                                    Text(text = stringResource(R.string.action_self_test_running))
                                 } else {
                                     Icon(
                                         imageVector = Icons.Filled.GraphicEq,
@@ -282,7 +294,7 @@ fun DiagnosticsScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "اختبار تسجيل 10 ثوانٍ")
+                                    Text(text = stringResource(R.string.action_run_self_test))
                                 }
                             }
 
@@ -304,7 +316,7 @@ fun DiagnosticsScreen(
                                             color = fg
                                         )
                                         Text(
-                                            text = "الحالة=${res.state} | البايتات=${res.bytesWritten} | Peak=${res.maxPeakLevel}",
+                                            text = "State=${res.state} | Bytes=${res.bytesWritten} | Peak=${res.maxPeakLevel}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                             color = fg.copy(alpha = 0.85f)
                                         )
@@ -315,7 +327,6 @@ fun DiagnosticsScreen(
                     }
                 }
 
-                // 5) آخر أسباب إغلاق العملية
                 item(key = "diag_exit_reasons_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -341,14 +352,14 @@ fun DiagnosticsScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "آخر أسباب إغلاق العملية (API 30+)",
+                                    text = stringResource(R.string.section_exit_reasons),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             if (exitReasons.isEmpty()) {
                                 Text(
-                                    text = "لم يسجّل النظام أي إغلاق غير طبيعي سابق للعملية.",
+                                    text = stringResource(R.string.diag_exit_reasons_empty),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

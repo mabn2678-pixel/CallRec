@@ -65,7 +65,7 @@ fun LockScreen(
     fun triggerUnlock() {
         val hostActivity = activity
         if (hostActivity == null) {
-            errorMessage = "تعذر العثور على شاشة النشاط لفتح نافذة البصمة."
+            errorMessage = context.getString(R.string.lock_err_no_activity)
             return
         }
         errorMessage = null
@@ -81,7 +81,6 @@ fun LockScreen(
         )
     }
 
-    // طلب التحقق تلقائياً عند ظهور شاشة القفل
     LaunchedEffect(activity) {
         if (activity != null) {
             triggerUnlock()
@@ -129,7 +128,7 @@ fun LockScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Lock,
-                        contentDescription = "التطبيق مقفل",
+                        contentDescription = stringResource(R.string.lock_screen_cd_locked),
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(40.dp)
                     )
@@ -145,7 +144,7 @@ fun LockScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "التطبيق محمي بالبصمة — تسجيلاتك مشفّرة ومحلية بالكامل",
+                        text = stringResource(R.string.lock_screen_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -197,7 +196,7 @@ fun LockScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "فتح بالبصمة",
+                        text = stringResource(R.string.lock_screen_unlock_button),
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

@@ -35,10 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mohammed.callrec.R
 import com.mohammed.callrec.data.RecordingEntity
 import com.mohammed.callrec.telephony.CallDirection
 import com.mohammed.callrec.ui.theme.CallRecTheme
@@ -65,22 +67,28 @@ fun RecordingItem(
 
     val displayName = recording.contactName?.takeIf { it.isNotBlank() }
         ?: recording.phoneNumber?.takeIf { it.isNotBlank() }
-        ?: "مكالمة غير معروفة"
+        ?: stringResource(R.string.recording_unknown_call)
 
     val initialChar = remember(recording.contactName, recording.phoneNumber) {
         val candidate = recording.contactName?.trim()?.firstOrNull()
             ?: recording.phoneNumber?.trim()?.firstOrNull { it.isDigit() }
-        candidate?.uppercaseChar()?.toString() ?: "؟"
+        candidate?.uppercaseChar()?.toString() ?: "?"
     }
 
-    val formattedDate = remember(recording.startedAtMs) {
-        SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale("ar")).format(Date(recording.startedAtMs))
+    val activeLocale = Locale.getDefault()
+    val formattedDate = remember(recording.startedAtMs, activeLocale) {
+        SimpleDateFormat("yyyy/MM/dd • hh:mm a", activeLocale).format(Date(recording.startedAtMs))
     }
 
     val directionIcon = when (direction) {
         CallDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
         CallDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
         CallDirection.UNKNOWN -> Icons.Filled.Call
+    }
+    val directionLabel = when (direction) {
+        CallDirection.INCOMING -> stringResource(R.string.call_dir_incoming)
+        CallDirection.OUTGOING -> stringResource(R.string.call_dir_outgoing)
+        CallDirection.UNKNOWN -> stringResource(R.string.call_dir_unknown)
     }
     val directionTint = when (direction) {
         CallDirection.INCOMING -> statusColors.ready
@@ -119,7 +127,6 @@ fun RecordingItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // دائرة بأول حرف من الاسم (أو علامة التحديد عند التحديد المتعدد)
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -133,7 +140,7 @@ fun RecordingItem(
                 if (isSelected) {
                     Icon(
                         imageVector = Icons.Filled.Check,
-                        contentDescription = "محدد",
+                        contentDescription = stringResource(R.string.cd_selected),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp)
                     )
@@ -156,7 +163,7 @@ fun RecordingItem(
                 ) {
                     Icon(
                         imageVector = directionIcon,
-                        contentDescription = direction.arabicLabel,
+                        contentDescription = directionLabel,
                         tint = directionTint,
                         modifier = Modifier.size(16.dp)
                     )
@@ -215,7 +222,9 @@ fun RecordingItem(
                 ) {
                     Icon(
                         imageVector = if (recording.starred) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                        contentDescription = if (recording.starred) "إزالة من المفضلة" else "إضافة للمفضلة",
+                        contentDescription = stringResource(
+                            if (recording.starred) R.string.cd_star_remove else R.string.cd_star_add
+                        ),
                         tint = if (recording.starred) {
                             statusColors.warning
                         } else {

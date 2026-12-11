@@ -6,22 +6,23 @@ import android.net.Uri
 import com.mohammed.callrec.log.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.OutputStream
 import java.security.GeneralSecurityException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import javax.crypto.SecretKey
 
 /**
  * Exports an encrypted `.enc` call recording to a user-selected [Uri] (e.g. via SAF
  * `ActivityResultContracts.CreateDocument("audio/mp4")`).
  *
- * Decrypts into an authenticated temporary file, streams the plaintext M4A into the target URI
- * without touching the original encrypted file, and securely wipes the temp file in `finally`.
+ * Uses zero-disk streaming decryption via `CipherInputStream` directly into
+ * `contentResolver.openOutputStream(targetUri)` so no plaintext temporary file is ever written
+ * to device storage, while leaving the original encrypted file untouched.
  */
 object RecordingExporter {
 
@@ -50,8 +51,8 @@ object RecordingExporter {
     }
 
     /**
-     * Exports [encryptedFile] to [targetUri] without modifying or deleting [encryptedFile].
-     * Any temporary decrypted file is guaranteed to be securely wiped in `finally`.
+     * Streams decrypted audio directly from [encryptedFile] to [targetUri] without writing any
+     * temporary plaintext file to disk and without modifying [encryptedFile].
      */
     suspend fun exportToUri(
         context: Context,
@@ -64,31 +65,17 @@ object RecordingExporter {
             return@withContext Result.failure(IOException(msg))
         }
 
-        var decryptedTemp: File? = null
         try {
-            decryptedTemp = RecordingCipher.decryptToTemp(
-                encrypted = encryptedFile,
-                cacheDir = context.cacheDir
-            )
-
             val outputStream = context.contentResolver.openOutputStream(targetUri)
                 ?: throw IOException("تعذر فتح مسار الحفظ المختار للكتابة.")
 
             outputStream.use { out ->
-                BufferedInputStream(FileInputStream(decryptedTemp), COPY_BUFFER_BYTES).use { input ->
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read > 0) {
-                            out.write(buffer, 0, read)
-                        }
-                    }
-                    out.flush()
+                RecordingCipher.openDecryptedInputStream(encryptedFile).use { cipherStream ->
+                    copyStream(cipherStream, out)
                 }
             }
 
-            AppLogger.i(TAG, "تم تصدير التسجيل بنجاح (${encryptedFile.name})")
+            AppLogger.i(TAG, "تم تصدير التسجيل بالبث المباشر بنجاح (${encryptedFile.name})")
             Result.success(Unit)
         } catch (error: GeneralSecurityException) {
             val msg = "تعذر فك تشفير التسجيل قبل التصدير (قد يكون الملف تالفاً)."
@@ -103,18 +90,40 @@ object RecordingExporter {
             AppLogger.e(TAG, "فشل التصدير (FileNotFoundException) لـ ${encryptedFile.name}", error)
             Result.failure(IOException(msg, error))
         } catch (error: IOException) {
-            val msg = error.message?.takeIf { it.isNotBlank() }
-                ?: "حدث خطأ أثناء نسخ الملف إلى المكان المختار."
+            val msg = if (error.cause is GeneralSecurityException) {
+                "تعذر فك تشفير التسجيل أثناء البث (قد يكون الملف تالفاً)."
+            } else {
+                error.message?.takeIf { it.isNotBlank() }
+                    ?: "حدث خطأ أثناء نسخ الملف إلى المكان المختار."
+            }
             AppLogger.e(TAG, "فشل التصدير (IOException) لـ ${encryptedFile.name}", error)
             Result.failure(IOException(msg, error))
         } catch (error: Exception) {
             val msg = "فشل تصدير التسجيل: ${error.message ?: error.javaClass.simpleName}"
             AppLogger.e(TAG, "فشل غير متوقع أثناء التصدير لـ ${encryptedFile.name}", error)
             Result.failure(IOException(msg, error))
-        } finally {
-            decryptedTemp?.let { temp ->
-                RecordingCipher.secureDeleteTemp(temp)
+        }
+    }
+
+    internal fun exportStreamingWithKey(
+        encryptedFile: File,
+        secretKey: SecretKey,
+        outputStream: OutputStream
+    ) {
+        RecordingCipher.openDecryptedInputStreamWithKey(encryptedFile, secretKey).use { cipherStream ->
+            copyStream(cipherStream, outputStream)
+        }
+    }
+
+    private fun copyStream(input: java.io.InputStream, output: OutputStream) {
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) {
+                output.write(buffer, 0, read)
             }
         }
+        output.flush()
     }
 }

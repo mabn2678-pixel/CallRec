@@ -41,10 +41,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mohammed.callrec.R
 import com.mohammed.callrec.telephony.CallEventStore
 import com.mohammed.callrec.ui.theme.CallRecTheme
 import kotlinx.coroutines.launch
@@ -56,6 +59,7 @@ fun CallEventsScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val liveEvents by CallEventStore.events.collectAsStateWithLifecycle()
     var refreshTick by remember { mutableIntStateOf(0) }
     val displayedEvents = remember(liveEvents, refreshTick) { CallEventStore.recent() }
@@ -64,7 +68,7 @@ fun CallEventsScreen(
     val statusColors = CallRecTheme.statusColors
 
     ScreenScaffold(
-        title = "أحداث المكالمات",
+        title = stringResource(R.string.call_events_title),
         onBack = onBack,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = modifier
@@ -91,7 +95,9 @@ fun CallEventsScreen(
                             onClick = {
                                 refreshTick++
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("تم تحديث قائمة أحداث المكالمات")
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.call_events_refreshed)
+                                    )
                                 }
                             },
                             modifier = Modifier
@@ -106,7 +112,7 @@ fun CallEventsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "تحديث")
+                            Text(text = stringResource(R.string.action_refresh))
                         }
 
                         OutlinedButton(
@@ -114,7 +120,9 @@ fun CallEventsScreen(
                                 CallEventStore.clear()
                                 refreshTick++
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("تم مسح أحداث المكالمات")
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.call_events_cleared)
+                                    )
                                 }
                             },
                             modifier = Modifier
@@ -131,7 +139,7 @@ fun CallEventsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "مسح")
+                            Text(text = stringResource(R.string.action_clear_logs))
                         }
                     }
                 }
@@ -160,12 +168,12 @@ fun CallEventsScreen(
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    text = "لا توجد أحداث مكالمات مسجّلة حالياً",
+                                    text = stringResource(R.string.call_events_empty_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "تُسجَّل هنا حالات الرنين والبدء والانتهاء وحفظ التسجيلات لحظياً (آخر 100 حدث).",
+                                    text = stringResource(R.string.call_events_empty_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

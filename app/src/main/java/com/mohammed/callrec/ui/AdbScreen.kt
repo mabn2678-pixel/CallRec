@@ -36,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,11 +58,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mohammed.callrec.R
 import com.mohammed.callrec.adb.AdbController
 import com.mohammed.callrec.adb.PairingNotifier
 import com.mohammed.callrec.settings.AppSettings
@@ -110,32 +111,32 @@ fun AdbScreen(
 
     val (statusTitle, statusDesc, statusBg, statusFg, statusAccent, statusIcon) = when {
         appStatus.shellAlive -> AdbStatusStyle(
-            title = "متصل وجاهز",
-            description = "خدمة الشيل (UID 2000) تعمل باستقلالية — يمكنك إيقاف الواي فاي وتصحيح الأخطاء اللاسلكي الآن.",
+            title = stringResource(R.string.adb_status_connected_title),
+            description = stringResource(R.string.adb_status_connected_desc),
             container = statusColors.readyContainer,
             content = statusColors.onReadyContainer,
             accent = statusColors.ready,
             icon = Icons.Filled.CheckCircle
         )
         appStatus.connecting -> AdbStatusStyle(
-            title = "جاري الربط...",
-            description = appStatus.adbDetail.ifBlank { "جاري الاتصال بخدمة Wireless Debugging المحلية." },
+            title = stringResource(R.string.adb_status_connecting_title),
+            description = appStatus.adbDetail.ifBlank { stringResource(R.string.adb_status_connecting_title) },
             container = statusColors.warningContainer,
             content = statusColors.onWarningContainer,
             accent = statusColors.warning,
             icon = Icons.Filled.Sync
         )
         !appStatus.adbPaired -> AdbStatusStyle(
-            title = "محتاج اقتران",
-            description = "اقترن مرة واحدة عبر كود تصحيح الأخطاء اللاسلكي (6 أرقام) لتشغيل خدمة الشيل.",
+            title = stringResource(R.string.adb_status_disconnected_title),
+            description = stringResource(R.string.adb_guide_step_3),
             container = statusColors.problemContainer,
             content = statusColors.onProblemContainer,
             accent = statusColors.problem,
             icon = Icons.Filled.Key
         )
         else -> AdbStatusStyle(
-            title = "محتاج تشغيل",
-            description = "الجهاز مقترن بالفعل — فعّل Wireless Debugging مؤقتاً واضغط «اتصل دلوقتي» لتشغيل خدمة الشيل.",
+            title = stringResource(R.string.adb_status_disconnected_title),
+            description = stringResource(R.string.adb_guide_step_4),
             container = statusColors.warningContainer,
             content = statusColors.onWarningContainer,
             accent = statusColors.warning,
@@ -144,7 +145,7 @@ fun AdbScreen(
     }
 
     ScreenScaffold(
-        title = "إعداد خدمة الشيل والـ ADB",
+        title = stringResource(R.string.adb_screen_title),
         onBack = onBack,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         modifier = modifier
@@ -162,7 +163,6 @@ fun AdbScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1) كارت حالة خدمة الشيل والاقتران
                 item(key = "adb_status_card") {
                     Card(
                         modifier = Modifier
@@ -212,7 +212,7 @@ fun AdbScreen(
 
                             if (lastError.isNotBlank() && !appStatus.shellAlive) {
                                 Text(
-                                    text = "آخر ملاحظة: $lastError",
+                                    text = lastError,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = statusFg
                                 )
@@ -221,7 +221,6 @@ fun AdbScreen(
                     }
                 }
 
-                // 2) أزرار الاقتران والاتصال الفوري ونسخ التشخيص
                 item(key = "adb_primary_actions") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -237,6 +236,11 @@ fun AdbScreen(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            Text(
+                                text = stringResource(R.string.adb_actions_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -249,7 +253,7 @@ fun AdbScreen(
                                                 PairingNotifier.show(appContext)
                                             }
                                             snackbarHostState.showSnackbar(
-                                                "تم إرسال إشعار الاقتران — اسحب شريط الإشعارات وأدخل كود الـ 6 أرقام"
+                                                context.getString(R.string.adb_snackbar_pair_notif)
                                             )
                                         }
                                     },
@@ -264,14 +268,16 @@ fun AdbScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "اقتران بكود")
+                                    Text(text = stringResource(R.string.adb_action_pair_code))
                                 }
 
                                 FilledTonalButton(
                                     onClick = {
                                         AdbController.requestReconnect(appContext)
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("بدأ الاتصال المحلي وتشغيل خدمة الشيل...")
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.adb_snackbar_connect_started)
+                                            )
                                         }
                                     },
                                     modifier = Modifier
@@ -285,7 +291,7 @@ fun AdbScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "اتصل دلوقتي")
+                                    Text(text = stringResource(R.string.adb_action_connect_now))
                                 }
 
                                 OutlinedButton(
@@ -295,7 +301,9 @@ fun AdbScreen(
                                                 AdbController.diagnostics(appContext)
                                             }
                                             clipboardManager.setText(AnnotatedString(report))
-                                            snackbarHostState.showSnackbar("تم نسخ تقرير التشخيص (بدون مفاتيح أو أكواد)")
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.adb_snackbar_diag_copied)
+                                            )
                                         }
                                     },
                                     modifier = Modifier
@@ -309,14 +317,13 @@ fun AdbScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "نسخ التشخيص")
+                                    Text(text = stringResource(R.string.adb_action_copy_diag))
                                 }
                             }
                         }
                     }
                 }
 
-                // 3) خطوات Wireless Debugging بالعربي
                 item(key = "adb_steps_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -342,20 +349,19 @@ fun AdbScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "خطوات تفعيل Wireless Debugging (مرة واحدة)",
+                                    text = stringResource(R.string.adb_guide_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            StepLine("1", "اتصل بشبكة الواي فاي وافتح خيارات المطوّر ← تصحيح الأخطاء اللاسلكي (Wireless debugging).")
-                            StepLine("2", "اضغط زر «اقتران بكود» بالأعلى ليظهر إشعار CallRec في شريط الإشعارات.")
-                            StepLine("3", "افتح «إقران الجهاز برمز إقران» من شاشة النظام، ثم اكتب كود الـ 6 أرقام داخل إشعار CallRec.")
-                            StepLine("4", "بعد نجاح التشغيل ورسالة «متصل وجاهز»، يمكنك إيقاف الواي فاي وتصحيح الأخطاء اللاسلكي تماماً.")
+                            StepLine("1", stringResource(R.string.adb_guide_step_1))
+                            StepLine("2", stringResource(R.string.adb_guide_step_2))
+                            StepLine("3", stringResource(R.string.adb_guide_step_3))
+                            StepLine("4", stringResource(R.string.adb_guide_step_4))
                         }
                     }
                 }
 
-                // 4) خانة منفذ الاتصال اليدوي مع تطبيقه ومسحه
                 item(key = "adb_manual_port_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -372,12 +378,12 @@ fun AdbScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "منفذ الاتصال اليدوي (اختياري)",
+                                text = stringResource(R.string.adb_manual_port_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "إذا لم يُكتشف المنفذ تلقائياً، اكتب رقم المنفذ الظاهر أسفل «عنوان IP والمنفذ» في شاشة Wireless debugging.",
+                                text = stringResource(R.string.adb_manual_port_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -389,7 +395,8 @@ fun AdbScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("adb_manual_port_input"),
-                                label = { Text(text = "منفذ الاتصال اليدوي (مثل 39481)") },
+                                label = { Text(text = stringResource(R.string.adb_manual_port_label)) },
+                                placeholder = { Text(text = stringResource(R.string.adb_manual_port_placeholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = MaterialTheme.shapes.small
@@ -403,12 +410,16 @@ fun AdbScreen(
                                         val parsed = manualPortInput.toIntOrNull()
                                         if (parsed == null || parsed !in 1..65535) {
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("أدخل رقم منفذ صحيح بين 1 و 65535")
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.adb_snackbar_invalid_port)
+                                                )
                                             }
                                         } else {
                                             AdbController.useManualPort(appContext, parsed)
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("تم تطبيق المنفذ $parsed وجاري الاتصال...")
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.adb_snackbar_port_applied, parsed)
+                                                )
                                             }
                                         }
                                     },
@@ -418,7 +429,7 @@ fun AdbScreen(
                                         .testTag("adb_apply_port_button"),
                                     shape = MaterialTheme.shapes.small
                                 ) {
-                                    Text(text = "تطبيق")
+                                    Text(text = stringResource(R.string.adb_action_apply))
                                 }
 
                                 OutlinedButton(
@@ -426,7 +437,9 @@ fun AdbScreen(
                                         manualPortInput = ""
                                         AdbController.clearManualPort(appContext)
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("تم مسح المنفذ اليدوي")
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.adb_snackbar_port_cleared)
+                                            )
                                         }
                                     },
                                     modifier = Modifier
@@ -435,14 +448,13 @@ fun AdbScreen(
                                         .testTag("adb_clear_port_button"),
                                     shape = MaterialTheme.shapes.small
                                 ) {
-                                    Text(text = "مسح")
+                                    Text(text = stringResource(R.string.adb_action_clear))
                                 }
                             }
                         }
                     }
                 }
 
-                // 5) قائمة آخر المحاولات
                 item(key = "adb_attempts_header") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -450,7 +462,7 @@ fun AdbScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "آخر المحاولات",
+                            text = stringResource(R.string.adb_recent_attempts_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -467,7 +479,7 @@ fun AdbScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "تحديث")
+                            Text(text = stringResource(R.string.action_refresh))
                         }
                     }
                 }
@@ -483,7 +495,7 @@ fun AdbScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Text(
-                                text = "لا توجد محاولات اتصال مسجّلة في هذه الجلسة بعد.",
+                                text = stringResource(R.string.adb_recent_attempts_empty),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)

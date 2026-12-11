@@ -1,8 +1,159 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/callrec_launcher_icon_1796940912599"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft depth shadow beneath frosted glass handset -->
+    <group
+        android:translateX="1.4"
+        android:translateY="2.2">
+        <path
+            android:fillColor="#38090B20"
+            android:pathData="M35.5,33.5 C37.8,31.2 41.4,31.4 43.3,33.9 L47.4,39.4 C49.0,41.6 48.7,44.7 46.8,46.6 L44.3,49.1 C46.7,54.4 51.6,59.3 56.9,61.7 L59.4,59.2 C61.3,57.3 64.4,57.0 66.6,58.6 L72.1,62.7 C74.6,64.6 74.8,68.2 72.5,70.5 L69.2,73.8 C65.8,77.2 60.5,78.1 55.6,76.3 C44.4,72.1 33.9,61.6 29.7,50.4 C27.9,45.5 28.8,40.2 32.2,36.8 Z" />
+    </group>
+
+    <!-- Frosted translucent glassmorphism handset base fill (~75% white/ice-lavender to ~35%) -->
+    <path android:pathData="M35.5,33.5 C37.8,31.2 41.4,31.4 43.3,33.9 L47.4,39.4 C49.0,41.6 48.7,44.7 46.8,46.6 L44.3,49.1 C46.7,54.4 51.6,59.3 56.9,61.7 L59.4,59.2 C61.3,57.3 64.4,57.0 66.6,58.6 L72.1,62.7 C74.6,64.6 74.8,68.2 72.5,70.5 L69.2,73.8 C65.8,77.2 60.5,78.1 55.6,76.3 C44.4,72.1 33.9,61.6 29.7,50.4 C27.9,45.5 28.8,40.2 32.2,36.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="29"
+                android:startY="32"
+                android:type="linear">
+                <item
+                    android:color="#BFFFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#94C8D2FF"
+                    android:offset="0.45" />
+                <item
+                    android:color="#59B8C4FF"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle inner top-left frosted glass highlight for dimensional sheen -->
+    <path android:pathData="M35.5,33.5 C37.8,31.2 41.4,31.4 43.3,33.9 L47.4,39.4 C49.0,41.6 48.7,44.7 46.8,46.6 L44.3,49.1 C46.7,54.4 51.6,59.3 56.9,61.7 L59.4,59.2 C61.3,57.3 64.4,57.0 66.6,58.6 L72.1,62.7 C74.6,64.6 74.8,68.2 72.5,70.5 L69.2,73.8 C65.8,77.2 60.5,78.1 55.6,76.3 C44.4,72.1 33.9,61.6 29.7,50.4 C27.9,45.5 28.8,40.2 32.2,36.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="36"
+                android:centerY="37"
+                android:gradientRadius="28"
+                android:type="radial">
+                <item
+                    android:color="#5EFFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#1AB8C4FF"
+                    android:offset="0.55" />
+                <item
+                    android:color="#00FFFFFF"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp bright specular glass edge stroke -->
+    <path
+        android:pathData="M35.5,33.5 C37.8,31.2 41.4,31.4 43.3,33.9 L47.4,39.4 C49.0,41.6 48.7,44.7 46.8,46.6 L44.3,49.1 C46.7,54.4 51.6,59.3 56.9,61.7 L59.4,59.2 C61.3,57.3 64.4,57.0 66.6,58.6 L72.1,62.7 C74.6,64.6 74.8,68.2 72.5,70.5 L69.2,73.8 C65.8,77.2 60.5,78.1 55.6,76.3 C44.4,72.1 33.9,61.6 29.7,50.4 C27.9,45.5 28.8,40.2 32.2,36.8 Z"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.35">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="74"
+                android:endY="76"
+                android:startX="30"
+                android:startY="32"
+                android:type="linear">
+                <item
+                    android:color="#CCFFFFFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#99D8E0FF"
+                    android:offset="0.55" />
+                <item
+                    android:color="#52B8C4FF"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft outer glow behind the two soundwave arcs -->
+    <path
+        android:pathData="M57.4,37.2 A14,14 0 0,1 68.8,48.6 M58.2,28.2 A23,23 0 0,1 77.8,47.8"
+        android:strokeLineCap="round"
+        android:strokeWidth="8.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="78"
+                android:endY="49"
+                android:startX="57"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#30FF9966"
+                    android:offset="0.0" />
+                <item
+                    android:color="#30FF5E62"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Mid ambient glow behind soundwave arcs -->
+    <path
+        android:pathData="M57.4,37.2 A14,14 0 0,1 68.8,48.6 M58.2,28.2 A23,23 0 0,1 77.8,47.8"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="78"
+                android:endY="49"
+                android:startX="57"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#52FF9966"
+                    android:offset="0.0" />
+                <item
+                    android:color="#52FF5E62"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Main glowing warm coral-to-amber soundwave arcs -->
+    <path
+        android:pathData="M57.4,37.2 A14,14 0 0,1 68.8,48.6 M58.2,28.2 A23,23 0 0,1 77.8,47.8"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="78"
+                android:endY="49"
+                android:startX="57"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FFFF9966"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFFF5E62"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp luminous specular highlight along the soundwave core -->
+    <path
+        android:pathData="M57.4,37.2 A14,14 0 0,1 68.8,48.6 M58.2,28.2 A23,23 0 0,1 77.8,47.8"
+        android:strokeColor="#59FFF2E2"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.15" />
+
+</vector>

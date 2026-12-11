@@ -44,12 +44,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mohammed.callrec.R
 import com.mohammed.callrec.data.RecordingEntity
 import com.mohammed.callrec.settings.AppSettings
 import com.mohammed.callrec.status.AppStatus
@@ -83,7 +87,6 @@ fun HomeTab(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1) كارت الحالة المدمج يقرأ مباشرة من StatusRepository.state
             item(key = "home_status_card") {
                 CompactStatusCard(
                     status = status,
@@ -92,7 +95,6 @@ fun HomeTab(
                 )
             }
 
-            // 2) صف إحصائيات سريع + مفتاح التسجيل التلقائي
             item(key = "home_quick_stats") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -101,16 +103,16 @@ fun HomeTab(
                     ) {
                         QuickStatCard(
                             icon = Icons.Filled.GraphicEq,
-                            label = "عدد التسجيلات",
+                            label = stringResource(R.string.home_stat_recordings_label),
                             value = totalRecordingsCount.toString(),
-                            unit = "تسجيل",
+                            unit = stringResource(R.string.home_stat_recordings_unit),
                             modifier = Modifier.weight(1f)
                         )
                         QuickStatCard(
                             icon = Icons.Filled.Storage,
-                            label = "المساحة المستهلكة",
+                            label = stringResource(R.string.home_stat_storage_label),
                             value = formatMegabytes(totalStorageBytes),
-                            unit = "MB",
+                            unit = stringResource(R.string.home_stat_storage_unit),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -125,7 +127,6 @@ fun HomeTab(
                 }
             }
 
-            // 3) قسم "آخر 5 تسجيلات" مع زر "عرض الكل"
             item(key = "home_latest_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -133,7 +134,7 @@ fun HomeTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "آخر 5 تسجيلات",
+                        text = stringResource(R.string.home_latest_recordings),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -143,7 +144,7 @@ fun HomeTab(
                             .minimumInteractiveComponentSize()
                             .testTag("home_view_all_recordings_button")
                     ) {
-                        Text(text = "عرض الكل")
+                        Text(text = stringResource(R.string.home_view_all))
                     }
                 }
             }
@@ -165,19 +166,27 @@ fun HomeTab(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.GraphicEq,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(34.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.GraphicEq,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                             Text(
-                                text = "لا توجد تسجيلات بعد",
+                                text = stringResource(R.string.home_empty_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "ستظهر أحدث 5 مكالمات مسجّلة ومشفّرة محلياً هنا فور انتهاء أول مكالمة.",
+                                text = stringResource(R.string.home_empty_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -233,22 +242,30 @@ private fun CompactStatusCard(
         else -> Icons.Filled.ErrorOutline
     }
     val headline = when {
-        status.ready -> "جاهز للتسجيل — خدمة الشيل شغالة"
-        status.connecting -> "جاري الربط..."
-        else -> "يحتاج إجراء"
+        status.ready -> stringResource(R.string.home_status_ready_title)
+        status.connecting -> stringResource(R.string.home_status_connecting_title)
+        else -> stringResource(R.string.home_status_needs_action_title)
     }
+
+    val cardBrush = Brush.linearGradient(
+        colors = listOf(
+            containerColor,
+            accentColor.copy(alpha = 0.14f)
+        )
+    )
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("home_status_card"),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(cardBrush)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -258,9 +275,9 @@ private fun CompactStatusCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.16f)),
+                        .background(accentColor.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -292,7 +309,7 @@ private fun CompactStatusCard(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "التسجيل يعمل بكفاءة حتى والواي فاي مقفول.",
+                                text = stringResource(R.string.home_status_ready_offline_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = contentColor.copy(alpha = 0.9f)
                             )
@@ -321,9 +338,9 @@ private fun CompactStatusCard(
                 ) {
                     Text(
                         text = if (missingPermissions) {
-                            "فتح شاشة الصلاحيات"
+                            stringResource(R.string.home_status_action_permissions)
                         } else {
-                            "فتح إعداد خدمة الشيل (ADB)"
+                            stringResource(R.string.home_status_action_adb)
                         }
                     )
                 }
@@ -350,18 +367,26 @@ private fun QuickStatCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
@@ -413,20 +438,32 @@ private fun AutoRecordQuickCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PhoneInTalk,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhoneInTalk,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Column {
                     Text(
-                        text = "التسجيل التلقائي",
+                        text = stringResource(R.string.home_auto_record_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (enabled) "مفعّل — يسجّل ويشفّر كل مكالمة تلقائياً" else "متوقف حالياً",
+                        text = if (enabled) {
+                            stringResource(R.string.home_auto_record_on)
+                        } else {
+                            stringResource(R.string.home_auto_record_off)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

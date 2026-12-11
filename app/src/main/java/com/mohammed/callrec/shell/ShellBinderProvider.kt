@@ -37,6 +37,7 @@ class ShellBinderProvider : ContentProvider() {
             return Bundle().apply {
                 putBoolean(KEY_OK, true)
                 putBinder(KEY_APP_TOKEN, ShellBinderBridge.appToken)
+                putInt(KEY_APP_UID, Process.myUid())
             }
         }
 
@@ -75,5 +76,6 @@ class ShellBinderProvider : ContentProvider() {
         const val KEY_BINDER: String = "callrec.binder"
         const val KEY_OK: String = "callrec.ok"
         const val KEY_APP_TOKEN: String = "callrec.app_token"
+        const val KEY_APP_UID: String = "callrec.app_uid"
     }
 }

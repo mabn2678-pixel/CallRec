@@ -4,7 +4,16 @@ package com.mohammed.callrec.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -71,9 +79,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,6 +94,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.mohammed.callrec.R
 import com.mohammed.callrec.crypto.RecordingCipher
 import com.mohammed.callrec.crypto.RecordingExporter
 import com.mohammed.callrec.data.RecordingEntity
@@ -96,6 +109,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 private const val PLAYER_TAG = "PlayerContent"
 private val PLAYBACK_SPEEDS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
@@ -170,15 +186,14 @@ fun PlayerContent(
             )
             isExporting = false
             val message = result.fold(
-                onSuccess = { "تم التصدير بنجاح" },
-                onFailure = { err -> err.message ?: "فشل تصدير التسجيل" }
+                onSuccess = { context.getString(R.string.player_export_success) },
+                onFailure = { err -> err.message ?: context.getString(R.string.player_export_failed) }
             )
             snackbarHostState.showSnackbar(message)
             onExportFeedback?.invoke(message)
         }
     }
 
-    // فك تشفير الملف عند الفتح وتجهيز ExoPlayer
     LaunchedEffect(recording.id, recording.filePath) {
         isPreparing = true
         loadError = null
@@ -192,7 +207,10 @@ fun PlayerContent(
 
         val tempFile = decryptedResult.getOrElse { error ->
             AppLogger.e(PLAYER_TAG, "فشل فك تشفير التسجيل للتشغيل: ${encFile.name}", error)
-            loadError = "تعذر فك تشفير التسجيل للتشغيل (${error.message ?: "ملف غير متاح"})."
+            loadError = context.getString(
+                R.string.player_decrypt_failed,
+                error.message ?: error.javaClass.simpleName
+            )
             isPreparing = false
             return@LaunchedEffect
         }
@@ -215,7 +233,7 @@ fun PlayerContent(
 
                 override fun onPlayerError(error: PlaybackException) {
                     AppLogger.e(PLAYER_TAG, "خطأ في ExoPlayer أثناء التشغيل", error)
-                    loadError = "تعذر تشغيل الملف الصوتي (${error.errorCodeName})."
+                    loadError = context.getString(R.string.player_playback_failed, error.errorCodeName)
                 }
             })
             setMediaItem(MediaItem.fromUri(Uri.fromFile(tempFile)))
@@ -227,7 +245,6 @@ fun PlayerContent(
         isPreparing = false
     }
 
-    // تحديث موضع التشغيل كل 200ms
     LaunchedEffect(exoPlayer) {
         val player = exoPlayer ?: return@LaunchedEffect
         while (true) {
@@ -240,7 +257,6 @@ fun PlayerContent(
         }
     }
 
-    // عند إغلاق الـ BottomSheet: تحرير ExoPlayer ومسح الملف المؤقت المفكوك فوراً
     DisposableEffect(recording.id) {
         onDispose {
             runCatching {
@@ -258,7 +274,7 @@ fun PlayerContent(
 
     val titleText = recording.contactName?.takeIf { it.isNotBlank() }
         ?: recording.phoneNumber?.takeIf { it.isNotBlank() }
-        ?: "مكالمة غير معروفة"
+        ?: stringResource(R.string.recording_unknown_call)
     val subtitlePhone = if (!recording.contactName.isNullOrBlank() && !recording.phoneNumber.isNullOrBlank()) {
         recording.phoneNumber
     } else {
@@ -266,9 +282,15 @@ fun PlayerContent(
     }
     val direction = runCatching { CallDirection.valueOf(recording.direction) }
         .getOrDefault(CallDirection.UNKNOWN)
+    val directionLabel = when (direction) {
+        CallDirection.INCOMING -> stringResource(R.string.call_dir_incoming)
+        CallDirection.OUTGOING -> stringResource(R.string.call_dir_outgoing)
+        CallDirection.UNKNOWN -> stringResource(R.string.call_dir_unknown)
+    }
 
-    val formattedDate = remember(recording.startedAtMs) {
-        SimpleDateFormat("yyyy/MM/dd • hh:mm a", Locale("ar")).format(Date(recording.startedAtMs))
+    val activeLocale = Locale.getDefault()
+    val formattedDate = remember(recording.startedAtMs, activeLocale) {
+        SimpleDateFormat("yyyy/MM/dd • hh:mm a", activeLocale).format(Date(recording.startedAtMs))
     }
 
     Column(
@@ -279,7 +301,6 @@ fun PlayerContent(
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // رأس المشغّل: الاسم والرقم والتاريخ وزر النجمة
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -298,7 +319,7 @@ fun PlayerContent(
                         CallDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
                         CallDirection.UNKNOWN -> Icons.Filled.Call
                     },
-                    contentDescription = direction.arabicLabel,
+                    contentDescription = directionLabel,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(24.dp)
                 )
@@ -327,7 +348,7 @@ fun PlayerContent(
                     }
                 }
                 Text(
-                    text = "$formattedDate • ${direction.arabicLabel} • ${formatDurationSeconds(recording.durationSec)}",
+                    text = "$formattedDate • $directionLabel • ${formatDurationSeconds(recording.durationSec)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -355,7 +376,9 @@ fun PlayerContent(
             ) {
                 Icon(
                     imageVector = if (recording.starred) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (recording.starred) "إزالة من المفضلة" else "إضافة للمفضلة"
+                    contentDescription = stringResource(
+                        if (recording.starred) R.string.cd_star_remove else R.string.cd_star_add
+                    )
                 )
             }
         }
@@ -375,7 +398,7 @@ fun PlayerContent(
                 ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "جاري فك تشفير التسجيل وتجهيز المشغّل...",
+                        text = stringResource(R.string.player_preparing),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -406,9 +429,46 @@ fun PlayerContent(
                 }
             }
         } else {
-            // شريط التقدم (LTR منطقي للتوقيت الصوتي)
             val safeDurationMs = totalDurationMs.coerceAtLeast(1_000L)
             val displayedMs = if (isDraggingSlider) sliderDragMs.toLong() else currentPositionMs
+            val progressFraction = (displayedMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+
+            // Animated live waveform reacting to play/pause and playback progress
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AnimatedWaveformBars(
+                        isPlaying = isPlaying,
+                        progress = progressFraction,
+                        seed = recording.id,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("player_waveform_bars")
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isPlaying) R.string.player_waveform_playing
+                            else R.string.player_waveform_paused
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPlaying) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -452,7 +512,6 @@ fun PlayerContent(
                 }
             }
 
-            // أزرار التحكم الكبيرة (ترجيع 10ث / تشغيل-إيقاف / تقديم 10ث)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -472,7 +531,7 @@ fun PlayerContent(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Replay10,
-                            contentDescription = "ترجيع 10 ثوانٍ",
+                            contentDescription = stringResource(R.string.cd_rewind_10),
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -499,7 +558,9 @@ fun PlayerContent(
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "إيقاف مؤقت" else "تشغيل",
+                            contentDescription = stringResource(
+                                if (isPlaying) R.string.cd_pause else R.string.cd_play
+                            ),
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -518,14 +579,13 @@ fun PlayerContent(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Forward10,
-                            contentDescription = "تقديم 10 ثوانٍ",
+                            contentDescription = stringResource(R.string.cd_forward_10),
                             modifier = Modifier.size(28.dp)
                         )
                     }
                 }
             }
 
-            // التحكم في سرعة التشغيل (1x, 1.25x, 1.5x, 2x)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -559,7 +619,6 @@ fun PlayerContent(
             }
         }
 
-        // أزرار التصدير والحذف
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -594,7 +653,11 @@ fun PlayerContent(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = if (isExporting) "جاري التصدير..." else "تصدير التسجيل")
+                Text(
+                    text = stringResource(
+                        if (isExporting) R.string.player_exporting else R.string.player_export_button
+                    )
+                )
             }
 
             OutlinedButton(
@@ -614,7 +677,7 @@ fun PlayerContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "حذف")
+                Text(text = stringResource(R.string.player_delete_button))
             }
         }
 
@@ -625,10 +688,10 @@ fun PlayerContent(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = "حذف التسجيل نهائياً؟") },
+            title = { Text(text = stringResource(R.string.player_delete_dialog_title)) },
             text = {
                 Text(
-                    text = "سيتم حذف ملف التسجيل المشفر وسجله من قاعدة البيانات ولا يمكن التراجع عن ذلك.",
+                    text = stringResource(R.string.player_delete_dialog_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -641,15 +704,83 @@ fun PlayerContent(
                     colors = ButtonDefaults.textButtonColors(contentColor = statusColors.problem),
                     modifier = Modifier.testTag("player_confirm_delete_button")
                 ) {
-                    Text(text = "حذف")
+                    Text(text = stringResource(R.string.player_delete_button))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(text = "إلغاء")
+                    Text(text = stringResource(R.string.dialog_cancel))
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun AnimatedWaveformBars(
+    isPlaying: Boolean,
+    progress: Float,
+    seed: Long,
+    modifier: Modifier = Modifier
+) {
+    val barCount = 34
+    val baseProfile = remember(seed) {
+        List(barCount) { idx ->
+            val phase = (idx * 0.55) + ((seed % 17) * 0.37)
+            val raw = 0.28f + 0.52f * abs(sin(phase)).toFloat() *
+                (0.65f + 0.35f * abs(sin(idx * 0.19 + 0.8)).toFloat())
+            raw.coerceIn(0.22f, 0.92f)
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "waveform_phase")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "waveform_oscillator"
+    )
+    val motionEnergy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "waveform_energy"
+    )
+
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+
+    Canvas(modifier = modifier) {
+        val totalWidth = size.width
+        val totalHeight = size.height
+        val slotWidth = totalWidth / barCount
+        val barWidth = (slotWidth * 0.56f).coerceAtLeast(3f)
+        val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+        for (i in 0 until barCount) {
+            val base = baseProfile[i]
+            val pulse = if (motionEnergy > 0.01f) {
+                val osc = sin(wavePhase + i * 0.52f).toFloat()
+                0.18f * osc * motionEnergy
+            } else {
+                0f
+            }
+            val normalizedHeight = (base + pulse).coerceIn(0.16f, 0.98f)
+            val barHeight = totalHeight * normalizedHeight
+            val left = i * slotWidth + (slotWidth - barWidth) / 2f
+            val top = (totalHeight - barHeight) / 2f
+            val barFraction = (i + 0.5f) / barCount.toFloat()
+            val color = if (barFraction <= progress) activeColor else inactiveColor
+
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(left, top),
+                size = Size(barWidth, barHeight),
+                cornerRadius = corner
+            )
+        }
     }
 }
 
