@@ -163,12 +163,12 @@ object AdbController {
     }
 
     /**
-     * Executes a shell command over the active local ADB connection with a dynamic per-call
-     * end marker (`$command; __ec=$?; echo "${marker}:${__ec}"`) and a strict wall-clock timeout
-     * (default 4 seconds).
+     * Executes a shell command over the active local ADB connection by opening `"shell:"`
+     * (avoiding `libadb-android`'s `BufferOverflowException` on long destination strings) and
+     * writing `"$command; __ec=$?; echo \"${marker}:\${__ec}\"; exit\n"` to `openOutputStream()`.
      *
-     * Never blocks indefinitely: on timeout, closes the active [AdbStream] immediately, resets
-     * [CallRecAdbManager] so the next attempt uses a fresh socket, and returns a timeout error.
+     * Enforces a strict wall-clock timeout (default 4 seconds): on timeout, closes the active
+     * [AdbStream] immediately, resets [CallRecAdbManager], and returns a timeout error.
      */
     fun exec(
         context: Context,
@@ -176,7 +176,8 @@ object AdbController {
         timeoutMs: Long = EXEC_TIMEOUT_MS
     ): ExecResult {
         val marker = "__CALLREC_END_${UUID.randomUUID().toString().replace("-", "").take(12)}__"
-        val wrapped = "$command; __ec=\$?; echo \"${marker}:\${__ec}\""
+        val payload = "$command; __ec=\$?; echo \"${marker}:\${__ec}\"; exit\n"
+        val markerLineRegex = Regex("""${Regex.escape(marker)}:(-?\d+)\s*$""")
 
         val manager = runCatching { CallRecAdbManager.getInstance(context) }.getOrElse { error ->
             val msg = "تعذر تهيئة CallRecAdbManager: ${error.message ?: error.javaClass.simpleName}"
@@ -188,17 +189,20 @@ object AdbController {
         val collected = StringBuffer()
 
         val future = blockingIoExecutor.submit(Callable<ExecResult> {
-            val stream = runCatching { manager.openStream("shell:$wrapped") }.getOrElse { error ->
-                val msg = "فشل فتح قناة shell عبر ADB: ${error.message ?: error.javaClass.simpleName}"
+            val stream = runCatching { manager.openStream("shell:") }.getOrElse { error ->
+                val msg = "فشل فتح قناة shell: عبر ADB: ${error.message ?: error.javaClass.simpleName}"
                 AppLogger.w(TAG, msg)
                 return@Callable ExecResult(ok = false, exitCode = -1, output = "", error = msg)
             }
             streamRef.set(stream)
 
             var streamIoError: String? = null
-            val expectedPrefix = "$marker:"
 
             try {
+                val output = stream.openOutputStream()
+                output.write(payload.toByteArray(StandardCharsets.UTF_8))
+                output.flush()
+
                 val input = stream.openInputStream()
                 val buffer = ByteArray(4096)
                 while (!Thread.currentThread().isInterrupted) {
@@ -213,23 +217,58 @@ object AdbController {
                     if (readCount > 0) {
                         val chunk = String(buffer, 0, readCount, StandardCharsets.UTF_8)
                         collected.append(chunk)
-                        // إنهاء القراءة فوراً عند وصول سطر العلامة الكامل دون انتظار EOF إن تأخر
-                        val current = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
-                        val markerIdx = current.indexOf(expectedPrefix)
-                        if (markerIdx >= 0 && current.indexOf('\n', markerIdx) >= 0) {
+                        val normalized = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
+                        // نتوقف فور وصول السطر الفعلي الذي يبدأ بـ marker:exitCode (دون التأثر بـ echo الخاص بـ PTY)
+                        val markerArrived = normalized.lines().any { line ->
+                            val trimmed = line.trim()
+                            trimmed.startsWith("$marker:") &&
+                                trimmed.removePrefix("$marker:").trim().toIntOrNull() != null
+                        } || normalized.lines().any { line ->
+                            !line.contains("echo ") && markerLineRegex.containsMatchIn(line)
+                        }
+                        if (markerArrived) {
                             break
                         }
                     }
                 }
+            } catch (ioe: IOException) {
+                streamIoError = ioe.message ?: ioe.javaClass.simpleName
             } finally {
                 runCatching { streamRef.getAndSet(null)?.close() }
             }
 
             val rawText = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
-            val nonBlankLines = rawText.lines().dropLastWhile { it.isBlank() }
-            val lastLine = nonBlankLines.lastOrNull()?.trim().orEmpty()
+            val lines = rawText.lines()
+            var markerLineIndex = -1
+            var matchedExitCode: Int? = null
+            var inlinePrefixBeforeMarker = ""
 
-            if (!lastLine.startsWith(expectedPrefix)) {
+            for (idx in lines.indices.reversed()) {
+                val line = lines[idx]
+                val trimmed = line.trim()
+                if (trimmed.startsWith("$marker:")) {
+                    val parsed = trimmed.removePrefix("$marker:").trim().toIntOrNull()
+                    if (parsed != null) {
+                        markerLineIndex = idx
+                        matchedExitCode = parsed
+                        break
+                    }
+                }
+                if (!line.contains("echo ")) {
+                    val match = markerLineRegex.find(line)
+                    if (match != null) {
+                        val parsed = match.groupValues[1].toIntOrNull()
+                        if (parsed != null) {
+                            markerLineIndex = idx
+                            matchedExitCode = parsed
+                            inlinePrefixBeforeMarker = line.substring(0, match.range.first)
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (markerLineIndex < 0 || matchedExitCode == null) {
                 val err = buildString {
                     append("لم تصل علامة نهاية الأمر كاملة من ADB")
                     if (!streamIoError.isNullOrBlank()) {
@@ -239,17 +278,27 @@ object AdbController {
                 return@Callable ExecResult(ok = false, exitCode = -1, output = rawText.trim(), error = err)
             }
 
-            val exitCode = lastLine.removePrefix(expectedPrefix).trim().toIntOrNull() ?: -1
-            val cleanOutput = nonBlankLines.dropLast(1).joinToString("\n").trim()
+            val outputLines = buildList {
+                for (i in 0 until markerLineIndex) {
+                    val line = lines[i]
+                    // إزالة سطر echo التفاعلي للـ PTY الذي يكرر الأمر المكتوب والعلامة
+                    if (line.contains(marker)) continue
+                    add(line)
+                }
+                if (inlinePrefixBeforeMarker.isNotEmpty() && !inlinePrefixBeforeMarker.contains(marker)) {
+                    add(inlinePrefixBeforeMarker)
+                }
+            }
+            val cleanOutput = outputLines.joinToString("\n").trim()
 
-            if (exitCode == 0) {
+            if (matchedExitCode == 0) {
                 ExecResult(ok = true, exitCode = 0, output = cleanOutput)
             } else {
                 ExecResult(
                     ok = false,
-                    exitCode = exitCode,
+                    exitCode = matchedExitCode,
                     output = cleanOutput,
-                    error = "فشل الأمر برمز خروج $exitCode"
+                    error = "فشل الأمر برمز خروج $matchedExitCode"
                 )
             }
         })
@@ -276,24 +325,36 @@ object AdbController {
     }
 
     /**
-     * Spawns `ShellRecorderMain` via an immediate-exit `sh -c '... & echo SPAWNED'` command,
-     * reads the stream inside a thread capped strictly at [SPAWN_READ_TIMEOUT_MS] (2s), and
-     * ALWAYS closes the [AdbStream] immediately once `SPAWNED` arrives or the 2s cap expires.
+     * Spawns `ShellRecorderMain` via an interactive `"shell:"` stream (avoiding `libadb-android`
+     * `BufferOverflowException`) by writing the detached launch script to `openOutputStream()`,
+     * reading until standalone `SPAWNED` arrives within [SPAWN_READ_TIMEOUT_MS] (2s), and
+     * immediately closing the [AdbStream].
      */
     private fun spawnShellDetached(context: Context, apkPath: String): String {
         val manager = CallRecAdbManager.getInstance(context)
         val safeApk = apkPath.replace("'", "").replace("\"", "")
-        val spawnCommand =
-            "sh -c 'CLASSPATH=\"$safeApk\" nohup setsid app_process /system/bin --nice-name=callrec_shell " +
-                "com.mohammed.callrec.shell.ShellRecorderMain </dev/null >$SHELL_LOG_PATH 2>&1 & echo SPAWNED'"
+        val spawnScript = buildString {
+            append("CLASSPATH=\"")
+            append(safeApk)
+            append("\" nohup setsid app_process /system/bin --nice-name=callrec_shell ")
+            append("com.mohammed.callrec.shell.ShellRecorderMain </dev/null >")
+            append(SHELL_LOG_PATH)
+            append(" 2>&1 &\n")
+            append("echo SPAWNED\n")
+            append("exit\n")
+        }
 
         val streamRef = AtomicReference<AdbStream?>(null)
         val collected = StringBuffer()
 
         val future = blockingIoExecutor.submit(Callable<String> {
-            val stream = manager.openStream("shell:$spawnCommand")
+            val stream = manager.openStream("shell:")
             streamRef.set(stream)
             try {
+                val output = stream.openOutputStream()
+                output.write(spawnScript.toByteArray(StandardCharsets.UTF_8))
+                output.flush()
+
                 val input = stream.openInputStream()
                 val buffer = ByteArray(1024)
                 while (!Thread.currentThread().isInterrupted) {
@@ -305,7 +366,9 @@ object AdbController {
                     if (readCount < 0) break
                     if (readCount > 0) {
                         collected.append(String(buffer, 0, readCount, StandardCharsets.UTF_8))
-                        if (collected.indexOf("SPAWNED") >= 0) {
+                        val normalized = collected.toString().replace("\r\n", "\n").replace("\r", "\n")
+                        // مطابقة سطر SPAWNED الفعلي الناتج عن التنفيذ وليس سطر echo SPAWNED المعاد من الـ PTY
+                        if (normalized.lines().any { it.trim() == "SPAWNED" }) {
                             break
                         }
                     }
@@ -313,13 +376,13 @@ object AdbController {
             } finally {
                 runCatching { streamRef.getAndSet(null)?.close() }
             }
-            collected.toString().trim()
+            collected.toString().replace("\r\n", "\n").replace("\r", "\n").trim()
         })
 
         return try {
             val reply = future.get(SPAWN_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             runCatching { streamRef.getAndSet(null)?.close() }
-            if (reply.contains("SPAWNED")) "SPAWNED" else reply.ifBlank { "OK" }
+            if (reply.lines().any { it.trim() == "SPAWNED" }) "SPAWNED" else reply.ifBlank { "OK" }
         } catch (_: TimeoutException) {
             runCatching { streamRef.getAndSet(null)?.close() }
             future.cancel(true)
